@@ -71,6 +71,8 @@ The Engineering Knowledge Layer is the shared data substrate queried by all inte
 1. **Unified Context Index**: Stores normalized Atlassian entities, their cross-system relationships (e.g., `Issue -> PullRequest -> Commit`), and indexed text chunks from descriptions, comments, and Confluence pages for grounded retrieval.
 2. **Code Dependency Graph**: Stores structural relationships within Bitbucket repositories (files, modules, imports, exports, and symbol/component boundaries).
 
+**Persistence & Tenant Isolation:** Forge Storage provides installation-scoped persistence, meaning stored records are isolated per app installation. However, tenant isolation is a shared responsibility: developers must avoid storing tenant-specific data in shared module-level variables or unisolated in-memory caches across function invocations to prevent cross-tenant data leakage.
+
 ---
 
 ## 5. Code Dependency Graph vs. Atlassian Teamwork Graph

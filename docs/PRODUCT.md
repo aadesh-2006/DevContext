@@ -76,7 +76,7 @@ All four modules sit on top of two shared platform pillars:
 
 To ensure a focused, deliverable initial release (hackathon MVP) without over-engineering, scope is strictly divided:
 
-### MVP Priorities (Phase 1–2)
+### MVP Priorities (Phases 1–5)
 - **Atlassian Forge App Foundation:** TypeScript backend + React Custom UI running inside Jira/Atlassian Cloud.
 - **Core Context Integration:** Read-only ingestion and linking for Jira issues, Confluence pages, and Bitbucket repositories/PRs.
 - **Engineering Knowledge Engine + Code Dependency Graph (v1):** Normalized entity store, text chunking/retrieval, and static import/module dependency parsing for supported languages (e.g., TypeScript/JavaScript).

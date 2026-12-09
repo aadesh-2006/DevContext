@@ -18,8 +18,8 @@ DevContext aims to unify engineering context across Jira, Confluence, Bitbucket,
 We will build DevContext on **Atlassian Forge** as the primary application platform.
 
 **Rationale:**
-- **Native Atlassian Hosting & Security:** Forge provides managed cloud compute, storage, and Atlassian-enforced tenant isolation without requiring us to operate external infrastructure.
-- **Built-in Auth & Permissions:** Forge handles OAuth 2.0, API tokens, and user/app permission scopes natively across Jira, Confluence, and Bitbucket.
+- **Native Atlassian Hosting & Shared Tenant Isolation:** Forge provides managed cloud compute and installation-scoped Forge Storage without requiring us to operate external infrastructure. Tenant isolation remains a shared responsibility: while Forge isolates storage per installation, application code must still prevent cross-tenant leakage via shared module-level state or in-memory caches.
+- **Built-in Auth & Permissions:** Forge provides authenticated Atlassian API access through `asUser()` and `asApp()`, governed by declared `manifest.yml` scopes and user/app permissions across Jira, Confluence, and Bitbucket (rather than managing arbitrary external API tokens).
 - **Native UI Extensibility:** Forge lets us embed DevContext directly inside Jira issues, project views, Confluence pages, and Bitbucket PRs where engineers already work.
 - **Ecosystem Alignment:** Forge is the required foundation for future Atlassian Marketplace distribution, Rovo agent extensions, and Teamwork Graph integration.
 

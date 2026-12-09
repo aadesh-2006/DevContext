@@ -4,7 +4,7 @@
 
 DevContext connects **Jira**, **Confluence**, **Bitbucket**, and **Atlassian Teamwork Graph** to help engineering teams understand requirements, analyze code-change impact, investigate project delays, recover organizational knowledge, investigate incidents, and automate repetitive engineering workflows.
 
-> **Status:** Early Foundation (Documentation & Architecture Phase). No application code or live integrations have been implemented yet.
+> **Status:** Phase 0 (Product & Architecture Foundation) complete; currently in **Phase 1: Forge Application Foundation**. No application code or live integrations have been implemented yet.
 
 ---
 
@@ -22,13 +22,14 @@ Because these systems are loosely linked, engineers and engineering leaders spen
 
 ## Key Capabilities
 
-DevContext is structured around four primary intelligence modules backed by shared context integration and workflow automation:
+DevContext is built around **four primary intelligence modules**:
 
 1. **Change Impact Intelligence** — Analyzes proposed or merged Bitbucket code changes against DevContext's code dependency graph, linked Jira requirements, and Confluence specifications to surface blast radius, affected modules, and missing context before merge.
 2. **Project Investigation Intelligence** — Investigates project delays, blocked work, scope creep, and delivery bottlenecks by correlating Jira issue history, PR review turnaround, and cross-team dependencies.
 3. **Organizational Memory** — Recovers and synthesizes historical engineering decisions, rationale, and tribal knowledge across Confluence pages, Jira discussions, and PR threads, with verifiable source citations.
 4. **Incident Intelligence** — Accelerates incident triage and root-cause investigation by correlating incident tickets with recent code changes, affected components, and historical postmortems.
-5. **Agentic Workflow Automation** — Turns insights into action through human-approved workflows (e.g., posting structured PR impact summaries, flagging unlinked or high-risk changes, drafting investigation briefs, or updating Jira/Confluence artifacts).
+
+These modules are backed by a shared **Agentic Workflow Automation** layer that turns insights into human-approved actions (e.g., posting structured PR impact summaries, flagging unlinked or high-risk changes, drafting investigation briefs, or updating Jira/Confluence artifacts).
 
 ---
 
@@ -82,8 +83,8 @@ DevContext explicitly separates **organizational context** (modeled via Jira, Co
 
 ## Development Status
 
-- **Current Phase**: Product & Architecture Foundation (Task 1)
-- **Implemented**: Repository initialization and foundational product, architecture, roadmap, and ADR documentation.
+- **Completed**: Phase 0 — Product & Architecture Foundation (repository initialization and foundational documentation: `README.md`, `docs/PRODUCT.md`, `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`, and `docs/decisions/0001-platform-and-technology-direction.md`).
+- **Current Phase**: Phase 1 — Forge Application Foundation.
 - **Not Yet Implemented**: Forge app manifest/scaffolding, Atlassian API connectors, ingestion/sync pipelines, code dependency parser, intelligence modules, and Custom UI.
 
 ---
