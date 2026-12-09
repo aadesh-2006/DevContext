@@ -1,0 +1,22 @@
+modules:
+  jira:issuePanel:
+    - key: devcontext-issue-panel
+      resource: devcontext-panel-ui
+      resolver:
+        function: devcontext-resolver
+      viewportSize: medium
+      title: DevContext
+      icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+
+  function:
+    - key: devcontext-resolver
+      handler: index.handler
+
+resources:
+  - key: devcontext-panel-ui
+    path: static/frontend/build
+
+app:
+  runtime:
+    name: nodejs24.x
+  id: ari:cloud:ecosystem::app/00000000-0000-0000-0000-000000000000

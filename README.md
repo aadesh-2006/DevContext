@@ -4,7 +4,7 @@
 
 DevContext connects **Jira**, **Confluence**, **Bitbucket**, and **Atlassian Teamwork Graph** to help engineering teams understand requirements, analyze code-change impact, investigate project delays, recover organizational knowledge, investigate incidents, and automate repetitive engineering workflows.
 
-> **Status:** Phase 0 (Product & Architecture Foundation) complete; currently in **Phase 1: Forge Application Foundation**. No application code or live integrations have been implemented yet.
+> **Status:** Phase 0 (Product & Architecture Foundation) complete; currently in **Phase 1: Forge Application Foundation** (initial Forge app shell, Jira issue panel Custom UI, and health/status resolver implemented locally; not yet deployed or installed in Jira).
 
 ---
 
@@ -81,11 +81,91 @@ DevContext explicitly separates **organizational context** (modeled via Jira, Co
 
 ---
 
+## Implemented Application Architecture (Phase 1 Shell)
+
+The repository currently implements the foundational Atlassian Forge application shell:
+
+```text
+DevContext/
+├── manifest.yml                 # Forge app manifest (nodejs24.x, jira:issuePanel, function, resource)
+├── package.json                 # Root backend, lint, test, and validation scripts
+├── tsconfig.json                # Backend, shared, and test TypeScript configuration
+├── tsconfig.build.json          # Backend production compile configuration
+├── eslint.config.mjs            # ESLint flat config for TypeScript
+├── vitest.config.ts             # Vitest test configuration
+├── shared/
+│   └── types.ts                 # Shared HealthStatusResponse types (backend + frontend)
+├── src/
+│   ├── index.ts                 # Forge resolver entrypoint (exports handler)
+│   ├── config/
+│   │   └── appInfo.ts           # Reads app metadata from package.json
+│   └── resolvers/
+│       └── health.ts            # Pure health/status builder for getHealthStatus
+├── static/
+│   └── frontend/                # React + TypeScript Custom UI (Vite)
+│       ├── package.json
+│       ├── tsconfig.json
+│       ├── vite.config.ts
+│       └── src/
+│           ├── App.tsx          # Jira issue panel UI calling getHealthStatus via @forge/bridge
+│           ├── main.tsx
+│           └── styles.css
+└── tests/
+    └── health.test.ts           # Unit tests for appInfo and health resolver
+```
+
+---
+
+## Local Development
+
+### Prerequisites
+- **Node.js**: `22.x` or `24.x` (developed and verified with `v24.24.0`)
+- **npm**: `11.x` (on Windows PowerShell with restricted script execution, use `npm.cmd` and `forge.cmd`)
+- **Atlassian Forge CLI**: `16.x` (`npm install -g @forge/cli`)
+- **Atlassian Developer Account & Jira Cloud Site**: Required only when registering, deploying, or tunneling the app (`forge login`, `forge register`)
+
+### Setup & Dependencies
+```bash
+npm.cmd install
+npm.cmd --prefix static/frontend install
+```
+
+### Available Scripts
+- `npm.cmd run build` — Compiles backend TypeScript (`dist/`) and builds the React Custom UI (`static/frontend/build/`).
+- `npm.cmd run build:backend` — Compiles backend TypeScript via `tsconfig.build.json`.
+- `npm.cmd run build:frontend` — Type-checks and bundles the React Custom UI via Vite.
+- `npm.cmd run dev:frontend` — Runs the Vite dev server for isolated frontend UI work.
+- `npm.cmd run typecheck` — Runs `tsc --noEmit` across backend, shared types, tests, and Custom UI.
+- `npm.cmd run lint` — Runs ESLint across all TypeScript source and test files.
+- `npm.cmd run test` — Runs unit tests with Vitest.
+- `npm.cmd run forge:lint` — Validates `manifest.yml` and Forge app structure using `forge lint --non-interactive`.
+- `npm.cmd run validate` — Runs `typecheck`, `lint`, `test`, and `build` sequentially.
+
+### Running Locally with Forge Tunnel
+Before deploying or tunneling to an Atlassian Cloud site for the first time:
+1. Authenticate the Forge CLI: `forge.cmd login`
+2. Register the app to replace the placeholder `app.id` in `manifest.yml`: `forge.cmd register`
+3. Build the Custom UI and deploy once to your development environment:
+   ```bash
+   npm.cmd run build
+   forge.cmd deploy
+   forge.cmd install
+   ```
+4. Start the local Forge tunnel for live backend iteration:
+   ```bash
+   forge.cmd tunnel
+   ```
+
+---
+
 ## Development Status
 
-- **Completed**: Phase 0 — Product & Architecture Foundation (repository initialization and foundational documentation: `README.md`, `docs/PRODUCT.md`, `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`, and `docs/decisions/0001-platform-and-technology-direction.md`).
-- **Current Phase**: Phase 1 — Forge Application Foundation.
-- **Not Yet Implemented**: Forge app manifest/scaffolding, Atlassian API connectors, ingestion/sync pipelines, code dependency parser, intelligence modules, and Custom UI.
+- **Completed**:
+  - Phase 0 — Product & Architecture Foundation (`README.md`, `docs/PRODUCT.md`, `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`, and `docs/decisions/0001-platform-and-technology-direction.md`).
+- **In Progress (Phase 1 — Forge Application Foundation)**:
+  - Implemented locally: `manifest.yml` (`jira:issuePanel`, `nodejs24.x`), TypeScript backend with `@forge/resolver` (`getHealthStatus`), React + TypeScript Custom UI with `@forge/bridge`, shared types, ESLint, and Vitest unit tests.
+  - Pending external setup: `forge login`, `forge register` (app ID registration), `forge deploy`, and `forge install` on a Jira Cloud development site.
+- **Not Yet Implemented**: Jira/Confluence/Bitbucket API connectors, ingestion/sync pipelines, engineering knowledge index, code dependency graph, intelligence modules (Change Impact, Project Investigation, Organizational Memory, Incident Intelligence), and workflow automation.
 
 ---
 

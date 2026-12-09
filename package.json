@@ -1,0 +1,30 @@
+{
+  "name": "devcontext",
+  "version": "0.1.0",
+  "private": true,
+  "description": "AI-powered Engineering Intelligence & Workflow Automation Platform for the Atlassian Ecosystem",
+  "main": "dist/index.js",
+  "scripts": {
+    "build": "npm run build:backend && npm run build:frontend",
+    "build:backend": "tsc -p tsconfig.build.json",
+    "build:frontend": "npm --prefix static/frontend run build",
+    "dev:frontend": "npm --prefix static/frontend run dev",
+    "typecheck": "tsc --noEmit && npm --prefix static/frontend run typecheck",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "forge:lint": "forge lint --non-interactive",
+    "forge:tunnel": "forge tunnel",
+    "validate": "npm run typecheck && npm run lint && npm test && npm run build"
+  },
+  "dependencies": {
+    "@forge/resolver": "^1.7.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.25.0",
+    "@types/node": "^24.0.0",
+    "eslint": "^9.25.0",
+    "typescript": "^5.8.0",
+    "typescript-eslint": "^8.31.0",
+    "vitest": "^3.1.0"
+  }
+}
