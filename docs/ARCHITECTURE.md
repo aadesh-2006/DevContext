@@ -1,6 +1,6 @@
 # System Architecture: DevContext
 
-> **Note:** This document describes the target architecture for DevContext. No application components have been implemented yet; this serves as the blueprint for implementation.
+> **Note:** This document describes the target architecture for DevContext. The Phase 1 Forge application shell, Jira issue panel Custom UI, and health/status resolver have been implemented locally; the remaining integration, knowledge, graph, intelligence, and automation components are planned and not yet implemented.
 
 ---
 
