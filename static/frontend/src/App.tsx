@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { invoke } from '@forge/bridge';
 import type {
+  ConfluencePageResult,
   CrossSystemReferenceKind,
   HealthStatusResponse,
   IssueContextResponse,
@@ -29,7 +30,12 @@ type HealthState =
 
 type IssueState =
   | { kind: 'loading' }
-  | { kind: 'success'; issue: NormalizedJiraIssue; retrievedAt: string }
+  | {
+      kind: 'success';
+      issue: NormalizedJiraIssue;
+      confluencePages: ConfluencePageResult[];
+      retrievedAt: string;
+    }
   | { kind: 'error'; message: string; code?: string; retryable: boolean };
 
 export default function App() {
@@ -72,6 +78,7 @@ export default function App() {
       setIssueState({
         kind: 'success',
         issue: response.issue,
+        confluencePages: response.confluencePages ?? [],
         retrievedAt: response.retrievedAt,
       });
     } catch (err) {
@@ -223,6 +230,51 @@ export default function App() {
                       )}
                     </li>
                   ))}
+                </ul>
+              )}
+            </div>
+
+            <div className="sub-section">
+              <h4 className="sub-section-title">Linked Confluence Docs</h4>
+              {issueState.confluencePages.length === 0 ? (
+                <p className="empty-state">No linked Confluence documentation detected.</p>
+              ) : (
+                <ul className="confluence-list">
+                  {issueState.confluencePages.map((entry) =>
+                    entry.ok ? (
+                      <li key={`conf-${entry.page.id}`} className="confluence-card">
+                        <div className="confluence-card-header">
+                          {entry.page.url ? (
+                            <a
+                              className="relation-link confluence-title"
+                              href={entry.page.url}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                            >
+                              {entry.page.title}
+                            </a>
+                          ) : (
+                            <span className="confluence-title">{entry.page.title}</span>
+                          )}
+                          {entry.page.versionNumber !== null && (
+                            <span className="relation-status">v{entry.page.versionNumber}</span>
+                          )}
+                        </div>
+                        {entry.page.excerpt ? (
+                          <pre className="confluence-excerpt">{entry.page.excerpt}</pre>
+                        ) : (
+                          <p className="empty-state">Page has no readable text content.</p>
+                        )}
+                      </li>
+                    ) : (
+                      <li key={`conf-err-${entry.pageId}`} className="confluence-card confluence-error">
+                        <span className="error-detail">
+                          Unable to load Confluence page {entry.pageId} ({entry.error.code}):{' '}
+                          {entry.error.message}
+                        </span>
+                      </li>
+                    )
+                  )}
                 </ul>
               )}
             </div>

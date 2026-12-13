@@ -1,4 +1,8 @@
-import type { IssueContextResponse } from '../../shared/types';
+import type { ConfluencePageResult, IssueContextResponse } from '../../shared/types';
+import {
+  ConfluenceRequester,
+  fetchConfluencePage,
+} from '../integrations/confluence/confluenceClient';
 import { IntegrationError, RetryOptions } from '../integrations/http';
 import {
   fetchJiraIssue,
@@ -6,7 +10,10 @@ import {
   JiraRequester,
   RawJiraRemoteLink,
 } from '../integrations/jira/jiraClient';
+import { normalizeConfluencePage } from '../normalization/confluenceNormalizer';
 import { normalizeJiraIssue } from '../normalization/jiraNormalizer';
+
+const MAX_CONFLUENCE_PAGES = 3;
 
 export interface ForgeIssueExtensionContext {
   extension?: {
@@ -20,6 +27,7 @@ export interface ForgeIssueExtensionContext {
 export interface IssueContextServiceDeps {
   requester?: JiraRequester;
   remoteLinksRequester?: JiraRequester;
+  confluenceRequester?: ConfluenceRequester;
   retry?: RetryOptions;
   now?: () => Date;
 }
@@ -85,11 +93,59 @@ export async function getIssueContextForInvocation(
     ]);
 
     const normalized = normalizeJiraIssue(rawIssue, remoteLinks);
+
+    const shouldFetchConfluence = !deps.requester || Boolean(deps.confluenceRequester);
+    const confluenceRefs = normalized.references
+      .filter((ref) => ref.kind === 'confluence_page' && /^confluence:\d+$/.test(ref.identifier))
+      .slice(0, MAX_CONFLUENCE_PAGES);
+
+    const confluencePages: ConfluencePageResult[] = shouldFetchConfluence
+      ? await Promise.all(
+          confluenceRefs.map(async (ref): Promise<ConfluencePageResult> => {
+            const pageId = ref.identifier.replace('confluence:', '');
+            try {
+              const rawPage = await fetchConfluencePage(pageId, {
+                requester: deps.confluenceRequester,
+                retry: deps.retry,
+              });
+              return {
+                ok: true,
+                page: normalizeConfluencePage(rawPage, { url: ref.url }),
+              };
+            } catch (err) {
+              if (err instanceof IntegrationError) {
+                return {
+                  ok: false,
+                  pageId,
+                  url: ref.url,
+                  error: {
+                    code: err.code,
+                    message: err.message,
+                    retryable: err.retryable,
+                  },
+                };
+              }
+              return {
+                ok: false,
+                pageId,
+                url: ref.url,
+                error: {
+                  code: 'UPSTREAM_ERROR',
+                  retryable: true,
+                  message: 'Unable to retrieve linked Confluence page.',
+                },
+              };
+            }
+          })
+        )
+      : [];
+
     const retrievedAt = (deps.now ? deps.now() : new Date()).toISOString();
 
     return {
       ok: true,
       issue: normalized,
+      confluencePages,
       retrievedAt,
     };
   } catch (err) {

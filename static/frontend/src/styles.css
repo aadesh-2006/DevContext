@@ -300,3 +300,51 @@ body {
 .relation-link:hover {
   text-decoration: underline;
 }
+
+.confluence-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.confluence-card {
+  border: 1px solid #dfe1e6;
+  border-radius: 4px;
+  padding: 8px 10px;
+  background-color: #ffffff;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.confluence-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.confluence-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #172b4d;
+}
+
+.confluence-excerpt {
+  margin: 0;
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 1.4;
+  color: #42526e;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.confluence-error {
+  border-color: #ffbdad;
+  background-color: #ffebe6;
+  color: #bf2600;
+}

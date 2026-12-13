@@ -92,6 +92,29 @@ export interface NormalizedJiraIssue {
   references: CrossSystemReference[];
 }
 
+export interface NormalizedConfluencePage {
+  id: string;
+  title: string;
+  spaceId: string | null;
+  status: string;
+  versionNumber: number | null;
+  lastUpdatedAt: string | null;
+  url?: string;
+  excerpt: string | null;
+}
+
+export type ConfluencePageResult =
+  | {
+      ok: true;
+      page: NormalizedConfluencePage;
+    }
+  | {
+      ok: false;
+      pageId: string;
+      url?: string;
+      error: IssueContextError;
+    };
+
 export interface IssueContextError {
   code: IntegrationErrorCode;
   message: string;
@@ -102,6 +125,7 @@ export type IssueContextResponse =
   | {
       ok: true;
       issue: NormalizedJiraIssue;
+      confluencePages: ConfluencePageResult[];
       retrievedAt: string;
     }
   | {

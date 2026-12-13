@@ -85,6 +85,7 @@ describe('handleGetIssueContext', () => {
     expect(result).toEqual({
       ok: true,
       retrievedAt: '2026-12-13T12:00:00.000Z',
+      confluencePages: [],
       issue: {
         id: '10001',
         key: 'DEV-1',
@@ -258,5 +259,161 @@ describe('handleGetIssueContext', () => {
     const emptyRequester = vi.fn();
     await expect(fetchJiraRemoteLinks('   ', { requester: emptyRequester })).resolves.toEqual([]);
     expect(emptyRequester).not.toHaveBeenCalled();
+  });
+
+  it('enriches issue context with linked Confluence pages, isolates per-page errors, and caps at 3 pages', async () => {
+    const requester = vi.fn().mockResolvedValue(
+      makeJsonResponse(200, {
+        id: '10020',
+        key: 'DEV-20',
+        fields: {
+          summary: 'Confluence enrichment',
+          description: {
+            type: 'doc',
+            content: [
+              {
+                type: 'paragraph',
+                content: [
+                  {
+                    type: 'text',
+                    text: [
+                      'https://acme.atlassian.net/wiki/spaces/ENG/pages/101',
+                      'https://acme.atlassian.net/wiki/spaces/ENG/pages/102',
+                      'https://acme.atlassian.net/wiki/spaces/ENG/pages/103',
+                      'https://acme.atlassian.net/wiki/spaces/ENG/pages/104',
+                    ].join(' '),
+                  },
+                ],
+              },
+            ],
+          },
+          status: { name: 'In Progress' },
+          issuetype: { name: 'Story' },
+        },
+      })
+    );
+
+    const confluenceRequester = vi.fn(async (pageId: string) => {
+      if (pageId === '102') {
+        return makeJsonResponse(403);
+      }
+      return makeJsonResponse(200, {
+        id: pageId,
+        title: `Doc ${pageId}`,
+        version: { number: 2 },
+        body: {
+          atlas_doc_format: {
+            value: JSON.stringify({
+              type: 'doc',
+              content: [{ type: 'paragraph', content: [{ type: 'text', text: `Body ${pageId}` }] }],
+            }),
+          },
+        },
+      });
+    });
+
+    const result = await handleGetIssueContext(
+      { context: { extension: { issue: { key: 'DEV-20' } } } },
+      { requester, confluenceRequester }
+    );
+
+    expect(confluenceRequester).toHaveBeenCalledTimes(3);
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.confluencePages).toHaveLength(3);
+      expect(result.confluencePages[0]).toMatchObject({
+        ok: true,
+        page: { id: '101', title: 'Doc 101', excerpt: 'Body 101' },
+      });
+      expect(result.confluencePages[1]).toMatchObject({
+        ok: false,
+        pageId: '102',
+        error: { code: 'FORBIDDEN', retryable: false },
+      });
+      expect(result.confluencePages[2]).toMatchObject({
+        ok: true,
+        page: { id: '103', title: 'Doc 103', excerpt: 'Body 103' },
+      });
+    }
+  });
+
+  it('isolates unexpected non-IntegrationError exceptions during individual Confluence page fetch', async () => {
+    const requester = vi.fn().mockResolvedValue(
+      makeJsonResponse(200, {
+        id: '10021',
+        key: 'DEV-21',
+        fields: {
+          summary: 'Unexpected Confluence exception',
+          description: {
+            type: 'doc',
+            content: [
+              {
+                type: 'paragraph',
+                content: [
+                  {
+                    type: 'text',
+                    text: 'https://acme.atlassian.net/wiki/spaces/ENG/pages/201 https://acme.atlassian.net/wiki/spaces/ENG/pages/202',
+                  },
+                ],
+              },
+            ],
+          },
+          status: { name: 'To Do' },
+          issuetype: { name: 'Task' },
+        },
+      })
+    );
+
+    const confluenceRequester = vi.fn(async (pageId: string) => {
+      if (pageId === '201') {
+        return {
+          ok: true,
+          status: 200,
+          headers: { get: () => null },
+          json: async () => {
+            throw new SyntaxError('Unexpected end of JSON input');
+          },
+        };
+      }
+      return makeJsonResponse(200, {
+        id: pageId,
+        title: 'Healthy Spec',
+      });
+    });
+
+    const result = await handleGetIssueContext(
+      { context: { extension: { issue: { key: 'DEV-21' } } } },
+      { requester, confluenceRequester }
+    );
+
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.issue.key).toBe('DEV-21');
+      expect(result.confluencePages).toEqual([
+        {
+          ok: false,
+          pageId: '201',
+          url: 'https://acme.atlassian.net/wiki/spaces/ENG/pages/201',
+          error: {
+            code: 'UPSTREAM_ERROR',
+            retryable: true,
+            message: 'Unable to retrieve linked Confluence page.',
+          },
+        },
+        {
+          ok: true,
+          page: {
+            id: '202',
+            title: 'Healthy Spec',
+            spaceId: null,
+            status: 'current',
+            versionNumber: null,
+            lastUpdatedAt: null,
+            url: 'https://acme.atlassian.net/wiki/spaces/ENG/pages/202',
+            excerpt: null,
+          },
+        },
+      ]);
+    }
   });
 });

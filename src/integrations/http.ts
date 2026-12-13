@@ -94,14 +94,14 @@ export function mapHttpStatusToError(
         code: 'FORBIDDEN',
         statusCode: status,
         retryable: false,
-        message: 'You do not have permission to view this Jira issue.',
+        message: 'You do not have permission to view this Atlassian resource.',
       });
     case 404:
       return new IntegrationError({
         code: 'NOT_FOUND',
         statusCode: status,
         retryable: false,
-        message: 'The requested Jira issue was not found.',
+        message: 'The requested Atlassian resource was not found.',
       });
     case 429:
       return new IntegrationError({
