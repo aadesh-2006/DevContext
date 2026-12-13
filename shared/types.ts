@@ -38,6 +38,36 @@ export interface JiraParentIssueSummary {
   status?: string;
 }
 
+export interface JiraSubtaskSummary {
+  id: string;
+  key: string;
+  summary: string;
+  status?: string;
+}
+
+export interface JiraIssueLinkSummary {
+  id: string;
+  type: string;
+  direction: 'inward' | 'outward';
+  relationshipLabel: string;
+  linkedIssue: {
+    id: string;
+    key: string;
+    summary: string;
+    status?: string;
+  };
+}
+
+export type CrossSystemReferenceKind = 'jira_issue' | 'confluence_page' | 'bitbucket_pr' | 'bitbucket_repo' | 'external_link';
+
+export interface CrossSystemReference {
+  kind: CrossSystemReferenceKind;
+  identifier: string;
+  title?: string;
+  url?: string;
+  source: 'description' | 'remote_link';
+}
+
 export interface NormalizedJiraIssue {
   id: string;
   key: string;
@@ -57,6 +87,9 @@ export interface NormalizedJiraIssue {
   reporter: JiraUserSummary | null;
   project: JiraProjectSummary | null;
   parent: JiraParentIssueSummary | null;
+  subtasks: JiraSubtaskSummary[];
+  issueLinks: JiraIssueLinkSummary[];
+  references: CrossSystemReference[];
 }
 
 export interface IssueContextError {

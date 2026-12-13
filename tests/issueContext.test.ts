@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { HttpResponseLike } from '../src/integrations/http';
+import { fetchJiraRemoteLinks } from '../src/integrations/jira/jiraClient';
 import { handleGetIssueContext } from '../src/resolvers/issueContext';
 import { extractIssueIdOrKey } from '../src/services/issueContextService';
 
@@ -96,8 +97,67 @@ describe('handleGetIssueContext', () => {
         reporter: { accountId: 'u-2', displayName: 'Reviewer' },
         project: { id: 'p-1', key: 'DEV', name: 'DevContext' },
         parent: null,
+        subtasks: [],
+        issueLinks: [],
+        references: [],
       },
     });
+  });
+
+  it('includes remote links and degrades gracefully when remote link retrieval fails', async () => {
+    const requester = vi.fn().mockResolvedValue(
+      makeJsonResponse(200, {
+        id: '10002',
+        key: 'DEV-2',
+        fields: {
+          summary: 'Check remote links',
+          status: { name: 'To Do' },
+          issuetype: { name: 'Task' },
+        },
+      })
+    );
+    const remoteLinksRequester = vi.fn().mockResolvedValue(
+      makeJsonResponse(200, [
+        {
+          id: 10,
+          object: {
+            url: 'https://bitbucket.org/acme/devcontext/pull-requests/7',
+            title: 'PR #7',
+          },
+        },
+      ])
+    );
+
+    const okResult = await handleGetIssueContext(
+      { context: { extension: { issue: { key: 'DEV-2' } } } },
+      { requester, remoteLinksRequester }
+    );
+    expect(okResult.ok).toBe(true);
+    if (okResult.ok) {
+      expect(okResult.issue.references).toEqual([
+        {
+          kind: 'bitbucket_pr',
+          identifier: 'acme/devcontext#7',
+          title: 'PR #7',
+          url: 'https://bitbucket.org/acme/devcontext/pull-requests/7',
+          source: 'remote_link',
+        },
+      ]);
+    }
+
+    const failingRemoteRequester = vi.fn().mockResolvedValue(makeJsonResponse(500));
+    const degradedResult = await handleGetIssueContext(
+      { context: { extension: { issue: { key: 'DEV-2' } } } },
+      {
+        requester,
+        remoteLinksRequester: failingRemoteRequester,
+        retry: { maxRetries: 0, sleep: async () => {} },
+      }
+    );
+    expect(degradedResult.ok).toBe(true);
+    if (degradedResult.ok) {
+      expect(degradedResult.issue.references).toEqual([]);
+    }
   });
 
   it('maps 401, 403, and 404 responses to typed non-retryable errors', async () => {
@@ -186,5 +246,17 @@ describe('handleGetIssueContext', () => {
         message: 'Jira returned an unexpected issue payload.',
       },
     });
+  });
+
+  it('returns empty array from fetchJiraRemoteLinks for null, non-array object, or empty issueIdOrKey', async () => {
+    const nullRequester = vi.fn().mockResolvedValue(makeJsonResponse(200, null));
+    await expect(fetchJiraRemoteLinks('DEV-12', { requester: nullRequester })).resolves.toEqual([]);
+
+    const objRequester = vi.fn().mockResolvedValue(makeJsonResponse(200, {}));
+    await expect(fetchJiraRemoteLinks('DEV-12', { requester: objRequester })).resolves.toEqual([]);
+
+    const emptyRequester = vi.fn();
+    await expect(fetchJiraRemoteLinks('   ', { requester: emptyRequester })).resolves.toEqual([]);
+    expect(emptyRequester).not.toHaveBeenCalled();
   });
 });

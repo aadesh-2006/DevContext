@@ -11,6 +11,8 @@ export const JIRA_ISSUE_FIELDS = [
   'reporter',
   'project',
   'parent',
+  'subtasks',
+  'issuelinks',
 ] as const;
 
 export interface RawJiraUser {
@@ -40,6 +42,34 @@ export interface RawJiraParent {
   };
 }
 
+export interface RawJiraSubtask {
+  id?: string;
+  key?: string;
+  fields?: {
+    summary?: string;
+    status?: RawJiraStatus;
+  };
+}
+
+export interface RawJiraIssueLink {
+  id?: string;
+  type?: {
+    name?: string;
+    inward?: string;
+    outward?: string;
+  };
+  inwardIssue?: RawJiraParent;
+  outwardIssue?: RawJiraParent;
+}
+
+export interface RawJiraRemoteLink {
+  id?: number | string;
+  object?: {
+    url?: string;
+    title?: string;
+  };
+}
+
 export interface RawJiraIssue {
   id?: string;
   key?: string;
@@ -57,6 +87,8 @@ export interface RawJiraIssue {
     reporter?: RawJiraUser | null;
     project?: RawJiraProject | null;
     parent?: RawJiraParent | null;
+    subtasks?: RawJiraSubtask[] | null;
+    issuelinks?: RawJiraIssueLink[] | null;
   };
 }
 
@@ -109,4 +141,43 @@ export async function fetchJiraIssue(
   }
 
   return payload;
+}
+
+function defaultUserRemoteLinksRequester(issueIdOrKey: string): Promise<HttpResponseLike> {
+  return api
+    .asUser()
+    .requestJira(route`/rest/api/3/issue/${issueIdOrKey}/remotelink`, {
+      headers: {
+        Accept: 'application/json',
+      },
+    });
+}
+
+/**
+ * Fetches remote issue links (e.g., Confluence pages, Bitbucket PRs, external URLs)
+ * attached to a Jira issue using the authenticated user context (`asUser()`).
+ */
+export async function fetchJiraRemoteLinks(
+  issueIdOrKey: string,
+  options: {
+    requester?: JiraRequester;
+    retry?: RetryOptions;
+  } = {}
+): Promise<RawJiraRemoteLink[]> {
+  const trimmed = issueIdOrKey.trim();
+  if (!trimmed) {
+    return [];
+  }
+
+  const requester = options.requester ?? defaultUserRemoteLinksRequester;
+  const response = await executeWithRetry(() => requester(trimmed), options.retry);
+  const payload = (await response.json()) as unknown;
+
+  if (!Array.isArray(payload)) {
+    return [];
+  }
+
+  return payload.filter(
+    (item): item is RawJiraRemoteLink => item !== null && typeof item === 'object'
+  );
 }

@@ -1,10 +1,26 @@
 import { useCallback, useEffect, useState } from 'react';
 import { invoke } from '@forge/bridge';
 import type {
+  CrossSystemReferenceKind,
   HealthStatusResponse,
   IssueContextResponse,
   NormalizedJiraIssue,
 } from '@shared/types';
+
+function formatReferenceKind(kind: CrossSystemReferenceKind): string {
+  switch (kind) {
+    case 'jira_issue':
+      return 'Jira';
+    case 'confluence_page':
+      return 'Confluence';
+    case 'bitbucket_pr':
+      return 'Bitbucket PR';
+    case 'bitbucket_repo':
+      return 'Bitbucket Repo';
+    case 'external_link':
+      return 'Link';
+  }
+}
 
 type HealthState =
   | { kind: 'loading' }
@@ -177,6 +193,66 @@ export default function App() {
                 </dd>
               </div>
             </dl>
+
+            <div className="sub-section">
+              <h4 className="sub-section-title">Linked Issues &amp; Subtasks</h4>
+              {issueState.issue.subtasks.length === 0 && issueState.issue.issueLinks.length === 0 ? (
+                <p className="empty-state">No linked issues or subtasks.</p>
+              ) : (
+                <ul className="relation-list">
+                  {issueState.issue.subtasks.map((sub) => (
+                    <li key={`sub-${sub.key}`} className="relation-item">
+                      <span className="relation-tag">Subtask</span>
+                      <span className="relation-key">{sub.key}</span>
+                      <span className="relation-summary">{sub.summary || 'Untitled'}</span>
+                      {sub.status && <span className="relation-status">{sub.status}</span>}
+                    </li>
+                  ))}
+                  {issueState.issue.issueLinks.map((link) => (
+                    <li
+                      key={`link-${link.id || `${link.direction}-${link.linkedIssue.key}`}`}
+                      className="relation-item"
+                    >
+                      <span className="relation-tag">{link.relationshipLabel}</span>
+                      <span className="relation-key">{link.linkedIssue.key}</span>
+                      <span className="relation-summary">
+                        {link.linkedIssue.summary || 'Untitled'}
+                      </span>
+                      {link.linkedIssue.status && (
+                        <span className="relation-status">{link.linkedIssue.status}</span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            <div className="sub-section">
+              <h4 className="sub-section-title">Detected Cross-System References</h4>
+              {issueState.issue.references.length === 0 ? (
+                <p className="empty-state">No external or cross-system references detected.</p>
+              ) : (
+                <ul className="relation-list">
+                  {issueState.issue.references.map((ref) => (
+                    <li key={`${ref.kind}:${ref.identifier}`} className="relation-item">
+                      <span className="relation-tag">{formatReferenceKind(ref.kind)}</span>
+                      {ref.url ? (
+                        <a
+                          className="relation-link"
+                          href={ref.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          {ref.title || ref.identifier}
+                        </a>
+                      ) : (
+                        <span className="relation-key">{ref.identifier}</span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
           </div>
         )}
       </section>

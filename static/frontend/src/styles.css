@@ -230,4 +230,73 @@ body {
 .empty-state {
   color: #6b778c;
   font-style: italic;
+  margin: 0;
+}
+
+.sub-section {
+  border-top: 1px solid #ebecf0;
+  padding-top: 10px;
+}
+
+.sub-section-title {
+  margin: 0 0 6px;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+  color: #5e6c84;
+}
+
+.relation-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.relation-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+
+.relation-tag {
+  padding: 1px 6px;
+  border-radius: 3px;
+  background-color: #ebecf0;
+  color: #42526e;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.relation-key {
+  font-weight: 600;
+  color: #0747a6;
+}
+
+.relation-summary {
+  color: #172b4d;
+  flex: 1 1 auto;
+}
+
+.relation-status {
+  padding: 1px 6px;
+  border-radius: 3px;
+  background-color: #f4f5f7;
+  color: #42526e;
+  font-size: 11px;
+}
+
+.relation-link {
+  color: #0052cc;
+  text-decoration: none;
+  word-break: break-all;
+}
+
+.relation-link:hover {
+  text-decoration: underline;
 }

@@ -1,10 +1,20 @@
 import type {
+  JiraIssueLinkSummary,
   JiraParentIssueSummary,
   JiraProjectSummary,
+  JiraSubtaskSummary,
   JiraUserSummary,
   NormalizedJiraIssue,
 } from '../../shared/types';
-import type { RawJiraIssue, RawJiraProject, RawJiraUser } from '../integrations/jira/jiraClient';
+import type {
+  RawJiraIssue,
+  RawJiraIssueLink,
+  RawJiraProject,
+  RawJiraRemoteLink,
+  RawJiraSubtask,
+  RawJiraUser,
+} from '../integrations/jira/jiraClient';
+import { extractCrossSystemReferences } from './referenceExtractor';
 
 interface AdfNode {
   type?: string;
@@ -193,17 +203,81 @@ function normalizeParent(raw: RawJiraIssue): JiraParentIssueSummary | null {
   };
 }
 
+function normalizeSubtasks(subtasks: RawJiraSubtask[] | null | undefined): JiraSubtaskSummary[] {
+  if (!Array.isArray(subtasks)) {
+    return [];
+  }
+  const normalized: JiraSubtaskSummary[] = [];
+  for (const sub of subtasks) {
+    if (!sub || !sub.key) {
+      continue;
+    }
+    normalized.push({
+      id: sub.id ?? '',
+      key: sub.key,
+      summary: sub.fields?.summary ?? '',
+      status: sub.fields?.status?.name,
+    });
+  }
+  return normalized;
+}
+
+function normalizeIssueLinks(links: RawJiraIssueLink[] | null | undefined): JiraIssueLinkSummary[] {
+  if (!Array.isArray(links)) {
+    return [];
+  }
+  const normalized: JiraIssueLinkSummary[] = [];
+  for (const link of links) {
+    if (!link) {
+      continue;
+    }
+    if (link.outwardIssue?.key) {
+      normalized.push({
+        id: link.id ?? '',
+        type: link.type?.name ?? 'Relates',
+        direction: 'outward',
+        relationshipLabel: link.type?.outward ?? 'relates to',
+        linkedIssue: {
+          id: link.outwardIssue.id ?? '',
+          key: link.outwardIssue.key,
+          summary: link.outwardIssue.fields?.summary ?? '',
+          status: link.outwardIssue.fields?.status?.name,
+        },
+      });
+    } else if (link.inwardIssue?.key) {
+      normalized.push({
+        id: link.id ?? '',
+        type: link.type?.name ?? 'Relates',
+        direction: 'inward',
+        relationshipLabel: link.type?.inward ?? 'is related to',
+        linkedIssue: {
+          id: link.inwardIssue.id ?? '',
+          key: link.inwardIssue.key,
+          summary: link.inwardIssue.fields?.summary ?? '',
+          status: link.inwardIssue.fields?.status?.name,
+        },
+      });
+    }
+  }
+  return normalized;
+}
+
 /**
  * Pure transformation from raw Jira REST v3 issue JSON into DevContext's canonical model.
  */
-export function normalizeJiraIssue(raw: RawJiraIssue): NormalizedJiraIssue {
+export function normalizeJiraIssue(
+  raw: RawJiraIssue,
+  remoteLinks: RawJiraRemoteLink[] = []
+): NormalizedJiraIssue {
   const fields = raw.fields ?? {};
+  const description = extractAdfText(fields.description);
+  const key = raw.key ?? '';
 
   return {
     id: raw.id ?? '',
-    key: raw.key ?? '',
+    key,
     summary: fields.summary ?? '',
-    description: extractAdfText(fields.description),
+    description,
     status: {
       name: fields.status?.name ?? 'Unknown',
       category: fields.status?.statusCategory?.name,
@@ -216,5 +290,12 @@ export function normalizeJiraIssue(raw: RawJiraIssue): NormalizedJiraIssue {
     reporter: normalizeUser(fields.reporter),
     project: normalizeProject(fields.project),
     parent: normalizeParent(raw),
+    subtasks: normalizeSubtasks(fields.subtasks),
+    issueLinks: normalizeIssueLinks(fields.issuelinks),
+    references: extractCrossSystemReferences({
+      selfIssueKey: key,
+      descriptionText: description,
+      remoteLinks,
+    }),
   };
 }

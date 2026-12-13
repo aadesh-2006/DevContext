@@ -133,7 +133,106 @@ describe('normalizeJiraIssue', () => {
         summary: 'Phase 2: Context Integration',
         status: 'In Progress',
       },
+      subtasks: [],
+      issueLinks: [],
+      references: [],
     });
+  });
+
+  it('normalizes subtasks, inward/outward issue links, and remote references', () => {
+    const raw: RawJiraIssue = {
+      id: '10050',
+      key: 'DEV-50',
+      fields: {
+        summary: 'Release auth refactor',
+        status: { name: 'In Progress' },
+        issuetype: { name: 'Story' },
+        subtasks: [
+          {
+            id: '10051',
+            key: 'DEV-51',
+            fields: { summary: 'Add unit tests', status: { name: 'Done' } },
+          },
+        ],
+        issuelinks: [
+          {
+            id: 'link-1',
+            type: { name: 'Blocks', inward: 'is blocked by', outward: 'blocks' },
+            outwardIssue: {
+              id: '10060',
+              key: 'DEV-60',
+              fields: { summary: 'Deploy v2', status: { name: 'To Do' } },
+            },
+          },
+          {
+            id: 'link-2',
+            type: { name: 'Relates', inward: 'relates to', outward: 'relates to' },
+            inwardIssue: {
+              id: '10061',
+              key: 'OPS-5',
+              fields: { summary: 'Security review' },
+            },
+          },
+        ],
+      },
+    };
+
+    const normalized = normalizeJiraIssue(raw);
+    expect(normalized.subtasks).toEqual([
+      { id: '10051', key: 'DEV-51', summary: 'Add unit tests', status: 'Done' },
+    ]);
+    expect(normalized.issueLinks).toEqual([
+      {
+        id: 'link-1',
+        type: 'Blocks',
+        direction: 'outward',
+        relationshipLabel: 'blocks',
+        linkedIssue: { id: '10060', key: 'DEV-60', summary: 'Deploy v2', status: 'To Do' },
+      },
+      {
+        id: 'link-2',
+        type: 'Relates',
+        direction: 'inward',
+        relationshipLabel: 'relates to',
+        linkedIssue: { id: '10061', key: 'OPS-5', summary: 'Security review', status: undefined },
+      },
+    ]);
+  });
+
+  it('ignores null or malformed subtask and issue link entries without crashing', () => {
+    const raw = {
+      id: '10070',
+      key: 'DEV-70',
+      fields: {
+        summary: 'Defensive link normalization',
+        status: { name: 'To Do' },
+        issuetype: { name: 'Task' },
+        subtasks: [null, {}, { id: '10071' }, { key: 'DEV-71' }],
+        issuelinks: [
+          null,
+          {},
+          { id: 'bad-1', outwardIssue: { id: '10072' } },
+          {
+            id: 'ok-1',
+            outwardIssue: { key: 'DEV-72' },
+          },
+        ],
+      },
+    } as unknown as RawJiraIssue;
+
+    const normalized = normalizeJiraIssue(raw);
+    expect(normalized.subtasks).toEqual([
+      { id: '', key: 'DEV-71', summary: '', status: undefined },
+    ]);
+    expect(normalized.issueLinks).toEqual([
+      {
+        id: 'ok-1',
+        type: 'Relates',
+        direction: 'outward',
+        relationshipLabel: 'relates to',
+        linkedIssue: { id: '', key: 'DEV-72', summary: '', status: undefined },
+      },
+    ]);
   });
 
   it('handles missing optional fields cleanly', () => {
@@ -165,6 +264,9 @@ describe('normalizeJiraIssue', () => {
       reporter: null,
       project: null,
       parent: null,
+      subtasks: [],
+      issueLinks: [],
+      references: [],
     });
   });
 });

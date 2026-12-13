@@ -1,6 +1,11 @@
 import type { IssueContextResponse } from '../../shared/types';
 import { IntegrationError, RetryOptions } from '../integrations/http';
-import { fetchJiraIssue, JiraRequester } from '../integrations/jira/jiraClient';
+import {
+  fetchJiraIssue,
+  fetchJiraRemoteLinks,
+  JiraRequester,
+  RawJiraRemoteLink,
+} from '../integrations/jira/jiraClient';
 import { normalizeJiraIssue } from '../normalization/jiraNormalizer';
 
 export interface ForgeIssueExtensionContext {
@@ -14,6 +19,7 @@ export interface ForgeIssueExtensionContext {
 
 export interface IssueContextServiceDeps {
   requester?: JiraRequester;
+  remoteLinksRequester?: JiraRequester;
   retry?: RetryOptions;
   now?: () => Date;
 }
@@ -63,11 +69,22 @@ export async function getIssueContextForInvocation(
   }
 
   try {
-    const rawIssue = await fetchJiraIssue(issueIdOrKey, {
-      requester: deps.requester,
-      retry: deps.retry,
-    });
-    const normalized = normalizeJiraIssue(rawIssue);
+    const shouldFetchRemoteLinks = !deps.requester || Boolean(deps.remoteLinksRequester);
+
+    const [rawIssue, remoteLinks] = await Promise.all([
+      fetchJiraIssue(issueIdOrKey, {
+        requester: deps.requester,
+        retry: deps.retry,
+      }),
+      shouldFetchRemoteLinks
+        ? fetchJiraRemoteLinks(issueIdOrKey, {
+            requester: deps.remoteLinksRequester,
+            retry: deps.retry,
+          }).catch((): RawJiraRemoteLink[] => [])
+        : Promise.resolve([] as RawJiraRemoteLink[]),
+    ]);
+
+    const normalized = normalizeJiraIssue(rawIssue, remoteLinks);
     const retrievedAt = (deps.now ? deps.now() : new Date()).toISOString();
 
     return {
