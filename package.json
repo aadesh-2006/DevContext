@@ -17,6 +17,7 @@
     "validate": "npm run typecheck && npm run lint && npm test && npm run build"
   },
   "dependencies": {
+    "@forge/api": "^8.6.0",
     "@forge/resolver": "^1.7.0"
   },
   "devDependencies": {

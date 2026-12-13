@@ -20,3 +20,7 @@ app:
   runtime:
     name: nodejs24.x
   id: ari:cloud:ecosystem::app/143ede36-51c8-4f82-885e-4880f9cb7cd6
+
+permissions:
+  scopes:
+    - read:jira-work
