@@ -1,6 +1,7 @@
 import Resolver from '@forge/resolver';
 import { handleAnalyzeChangeImpact } from './resolvers/changeImpact';
 import { buildHealthStatus } from './resolvers/health';
+import { handleAnalyzeIncidentContext } from './resolvers/incident';
 import {
   handleInvestigateIssueContext,
   handleSearchProjectContext,
@@ -32,6 +33,10 @@ resolver.define('searchProjectContext', async (req) => {
 
 resolver.define('queryOrganizationalMemory', async (req) => {
   return handleQueryOrganizationalMemory(req);
+});
+
+resolver.define('analyzeIncidentContext', async (req) => {
+  return handleAnalyzeIncidentContext(req);
 });
 
 export const handler = resolver.getDefinitions();

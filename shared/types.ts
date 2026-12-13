@@ -375,3 +375,78 @@ export type QueryOrganizationalMemoryResponse =
       ok: false;
       error: IssueContextError;
     };
+
+export type IncidentClassificationKind =
+  | 'verified_incident_type'
+  | 'heuristic_incident_match'
+  | 'non_incident';
+
+export interface IncidentTimelineEvent {
+  id: string;
+  kind: 'status_transition' | 'comment';
+  timestamp: string;
+  summary: string;
+  authorDisplayName?: string | null;
+}
+
+export interface IncidentDocMatch {
+  entityId: string;
+  source: 'jira_issue' | 'jira_comment' | 'confluence_page';
+  title: string;
+  matchedCues: string[];
+  reason: string;
+  url?: string;
+}
+
+export interface IncidentNeighborhoodImpact {
+  available: boolean;
+  suspectedFiles: string[];
+  directDependents: string[];
+  transitiveDependents: string[];
+  affectedFiles: string[];
+  missingFiles: string[];
+  hasCycle: boolean;
+  snapshotComplete: boolean;
+  truncationReasons: string[];
+}
+
+export interface IncidentTriageBrief {
+  issueKey: string;
+  generatedAt: string;
+  classification: {
+    kind: IncidentClassificationKind;
+    isIncidentLike: boolean;
+    reasons: string[];
+    note: string;
+  };
+  timeline: IncidentTimelineEvent[];
+  runbookMatches: IncidentDocMatch[];
+  neighborhoodImpact: IncidentNeighborhoodImpact;
+  openBlockers: string[];
+  incompleteSubtasks: string[];
+  postIncidentDraft: string;
+  evidenceCompleteness: {
+    changelog: ChangelogCompleteness;
+    comments: CommentsCompleteness;
+    confluenceDocsAccessible: number;
+    confluenceDocsFailed: number;
+    repositorySnapshotAvailable: boolean;
+  };
+  unavailableCapabilities: string[];
+}
+
+export interface AnalyzeIncidentRequest {
+  suspectedFiles?: string[];
+  repositoryId?: string;
+  ref?: string;
+}
+
+export type AnalyzeIncidentResponse =
+  | {
+      ok: true;
+      brief: IncidentTriageBrief;
+    }
+  | {
+      ok: false;
+      error: IssueContextError;
+    };

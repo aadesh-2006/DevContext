@@ -2,10 +2,12 @@ import { useCallback, useEffect, useState } from 'react';
 import { invoke } from '@forge/bridge';
 import type {
   AnalyzeChangeImpactResponse,
+  AnalyzeIncidentResponse,
   ChangeImpactBrief,
   ConfluencePageResult,
   CrossSystemReferenceKind,
   HealthStatusResponse,
+  IncidentTriageBrief,
   InvestigateIssueResponse,
   IssueContextResponse,
   NormalizedJiraIssue,
@@ -75,6 +77,12 @@ type MemoryState =
   | { kind: 'success'; result: OrganizationalMemoryResult }
   | { kind: 'error'; message: string; code?: string };
 
+type IncidentState =
+  | { kind: 'idle' }
+  | { kind: 'loading' }
+  | { kind: 'success'; brief: IncidentTriageBrief }
+  | { kind: 'error'; message: string; code?: string };
+
 function parseChangedFilesInput(raw: string): string[] {
   return raw
     .split(/[\r\n,]+/)
@@ -94,6 +102,8 @@ export default function App() {
   const [searchState, setSearchState] = useState<SearchState>({ kind: 'idle' });
   const [memoryQuestion, setMemoryQuestion] = useState('');
   const [memoryState, setMemoryState] = useState<MemoryState>({ kind: 'idle' });
+  const [suspectedFilesText, setSuspectedFilesText] = useState('');
+  const [incidentState, setIncidentState] = useState<IncidentState>({ kind: 'idle' });
 
   const fetchHealthStatus = useCallback(async () => {
     setHealthState({ kind: 'loading' });
@@ -254,6 +264,34 @@ export default function App() {
       setMemoryState({ kind: 'error', message });
     }
   }, [memoryQuestion]);
+
+  const handleAnalyzeIncident = useCallback(async () => {
+    const suspectedFiles = parseChangedFilesInput(suspectedFilesText);
+    setIncidentState({ kind: 'loading' });
+    try {
+      const response = await invoke<AnalyzeIncidentResponse>('analyzeIncidentContext', {
+        suspectedFiles,
+      });
+      if (!response || typeof response.ok !== 'boolean') {
+        throw new Error('Received an unexpected incident triage response.');
+      }
+      if (!response.ok) {
+        setIncidentState({
+          kind: 'error',
+          code: response.error.code,
+          message: response.error.message,
+        });
+        return;
+      }
+      setIncidentState({ kind: 'success', brief: response.brief });
+    } catch (err) {
+      const message =
+        err instanceof Error && err.message
+          ? err.message
+          : 'Unable to analyze incident context.';
+      setIncidentState({ kind: 'error', message });
+    }
+  }, [suspectedFilesText]);
 
   const handleAnalyzeImpact = useCallback(async () => {
     const changedFiles = parseChangedFilesInput(changedFilesText);
@@ -948,6 +986,158 @@ export default function App() {
                 </p>
               ))}
             </div>
+          </div>
+        )}
+      </section>
+
+      <section className="status-card" aria-labelledby="incident-heading">
+        <div className="status-card-header">
+          <h2 id="incident-heading" className="section-title">
+            Incident Intelligence
+          </h2>
+          {incidentState.kind === 'success' && (
+            <div className="badge-group">
+              <span
+                className={`status-pill ${
+                  incidentState.brief.classification.kind === 'verified_incident_type'
+                    ? 'risk-high'
+                    : incidentState.brief.classification.kind === 'heuristic_incident_match'
+                      ? 'status-degraded'
+                      : 'status-ok'
+                }`}
+              >
+                {incidentState.brief.classification.kind.replace(/_/g, ' ').toUpperCase()}
+              </span>
+              <span
+                className={`status-pill ${
+                  incidentState.brief.evidenceCompleteness.repositorySnapshotAvailable
+                    ? 'status-ok'
+                    : 'status-degraded'
+                }`}
+              >
+                {incidentState.brief.evidenceCompleteness.repositorySnapshotAvailable
+                  ? 'SNAPSHOT READY'
+                  : 'NO SNAPSHOT'}
+              </span>
+            </div>
+          )}
+        </div>
+
+        <div className="impact-form">
+          <label htmlFor="suspected-files-input" className="impact-label">
+            Optional suspected file paths (one per line or comma-separated)
+          </label>
+          <textarea
+            id="suspected-files-input"
+            className="impact-textarea"
+            rows={2}
+            placeholder="src/auth/session.ts"
+            value={suspectedFilesText}
+            onChange={(e) => setSuspectedFilesText(e.target.value)}
+          />
+          <div className="impact-actions">
+            <button
+              type="button"
+              className="primary-button"
+              disabled={incidentState.kind === 'loading'}
+              onClick={() => void handleAnalyzeIncident()}
+            >
+              {incidentState.kind === 'loading' ? 'Analyzing…' : 'Analyze Incident'}
+            </button>
+          </div>
+        </div>
+
+        {incidentState.kind === 'error' && (
+          <div className="status-error" role="alert">
+            <p className="error-title">
+              Incident analysis unavailable
+              {incidentState.code ? ` (${incidentState.code})` : ''}
+            </p>
+            <p className="error-detail">{incidentState.message}</p>
+          </div>
+        )}
+
+        {incidentState.kind === 'success' && (
+          <div className="impact-brief">
+            <p className="heuristic-note">{incidentState.brief.classification.note}</p>
+
+            <div className="sub-section">
+              <h4 className="sub-section-title">Runbook &amp; Postmortem Matches</h4>
+              {incidentState.brief.runbookMatches.length === 0 ? (
+                <p className="empty-state">No runbook or postmortem matches found.</p>
+              ) : (
+                <ul className="relation-list">
+                  {incidentState.brief.runbookMatches.map((doc) => (
+                    <li key={`inc-${doc.entityId}`} className="relation-item">
+                      <span className="relation-tag">{doc.matchedCues.join(', ')}</span>
+                      {doc.url ? (
+                        <a
+                          className="relation-link"
+                          href={doc.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          {doc.title}
+                        </a>
+                      ) : (
+                        <span className="relation-key">{doc.title}</span>
+                      )}
+                      <span className="relation-summary">{doc.reason}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            <div className="sub-section">
+              <h4 className="sub-section-title">Incident Timeline</h4>
+              {incidentState.brief.timeline.length === 0 ? (
+                <p className="empty-state">No status transitions or comments available.</p>
+              ) : (
+                <ul className="relation-list">
+                  {incidentState.brief.timeline.map((ev) => (
+                    <li key={ev.id} className="relation-item">
+                      <span className="relation-tag">{ev.kind}</span>
+                      <span className="relation-summary">
+                        {new Date(ev.timestamp).toLocaleString()} — {ev.summary}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            <div className="sub-section">
+              <h4 className="sub-section-title">Dependency Neighborhood</h4>
+              {!incidentState.brief.neighborhoodImpact.available ? (
+                <p className="empty-state">
+                  Repository snapshot unavailable; dependency neighborhood cannot be computed.
+                </p>
+              ) : (
+                <p className="impact-metric">
+                  Affected downstream modules:{' '}
+                  {incidentState.brief.neighborhoodImpact.affectedFiles.length > 0
+                    ? incidentState.brief.neighborhoodImpact.affectedFiles.join(', ')
+                    : 'None detected'}
+                </p>
+              )}
+            </div>
+
+            <div className="sub-section">
+              <h4 className="sub-section-title">Post-Incident Triage Draft</h4>
+              <pre className="issue-description">{incidentState.brief.postIncidentDraft}</pre>
+            </div>
+
+            {incidentState.brief.unavailableCapabilities.length > 0 && (
+              <div className="sub-section">
+                <h4 className="sub-section-title">Unavailable Capabilities</h4>
+                {incidentState.brief.unavailableCapabilities.map((cap, idx) => (
+                  <p key={`icap-${idx}`} className="empty-state">
+                    {cap}
+                  </p>
+                ))}
+              </div>
+            )}
           </div>
         )}
       </section>
