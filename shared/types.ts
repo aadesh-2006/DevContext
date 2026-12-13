@@ -68,6 +68,16 @@ export interface CrossSystemReference {
   source: 'description' | 'remote_link';
 }
 
+export type ChangelogCompleteness = 'COMPLETE' | 'INCOMPLETE' | 'UNAVAILABLE';
+
+export interface JiraStatusTransition {
+  id: string;
+  fromStatus: string | null;
+  toStatus: string;
+  changedAt: string;
+  authorDisplayName?: string;
+}
+
 export interface NormalizedJiraIssue {
   id: string;
   key: string;
@@ -90,6 +100,10 @@ export interface NormalizedJiraIssue {
   subtasks: JiraSubtaskSummary[];
   issueLinks: JiraIssueLinkSummary[];
   references: CrossSystemReference[];
+  createdAt: string | null;
+  updatedAt: string | null;
+  statusTransitions: JiraStatusTransition[];
+  changelogCompleteness: ChangelogCompleteness;
 }
 
 export interface NormalizedConfluencePage {
@@ -200,6 +214,82 @@ export type AnalyzeChangeImpactResponse =
   | {
       ok: true;
       brief: ChangeImpactBrief;
+    }
+  | {
+      ok: false;
+      error: IssueContextError;
+    };
+
+export type InvestigationStatus = 'healthy' | 'attention_needed' | 'blocked';
+
+export type InvestigationSignalKind =
+  | 'active_blocker'
+  | 'incomplete_subtasks'
+  | 'status_rework'
+  | 'stalled_in_status'
+  | 'unassigned_active_work'
+  | 'inaccessible_docs';
+
+export interface InvestigationSignal {
+  kind: InvestigationSignalKind;
+  severity: 'low' | 'medium' | 'high';
+  title: string;
+  detail: string;
+  evidence: string[];
+  metadata?: Record<string, string | number | boolean>;
+}
+
+export interface ProjectInvestigationBrief {
+  issueKey: string;
+  generatedAt: string;
+  investigationStatus: InvestigationStatus;
+  statusReason: string;
+  signals: InvestigationSignal[];
+  timeline: JiraStatusTransition[];
+  evidenceCompleteness: {
+    changelog: ChangelogCompleteness;
+    confluenceDocsAccessible: number;
+    confluenceDocsFailed: number;
+    repositorySnapshotAvailable: boolean;
+  };
+  unavailableCapabilities: string[];
+}
+
+export type InvestigateIssueResponse =
+  | {
+      ok: true;
+      brief: ProjectInvestigationBrief;
+    }
+  | {
+      ok: false;
+      error: IssueContextError;
+    };
+
+export interface ProjectSearchHit {
+  chunkId: string;
+  entityId: string;
+  source: 'jira_issue' | 'confluence_page' | 'code_file';
+  title: string;
+  snippet: string;
+  url?: string;
+  score: number;
+  matchedTokens: string[];
+}
+
+export interface SearchProjectContextRequest {
+  query: string;
+  limit?: number;
+  repositoryId?: string;
+  ref?: string;
+}
+
+export type SearchProjectContextResponse =
+  | {
+      ok: true;
+      query: string;
+      results: ProjectSearchHit[];
+      repositorySnapshotAvailable: boolean;
+      notes: string[];
     }
   | {
       ok: false;

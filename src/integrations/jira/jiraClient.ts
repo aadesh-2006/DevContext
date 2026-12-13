@@ -13,7 +13,11 @@ export const JIRA_ISSUE_FIELDS = [
   'parent',
   'subtasks',
   'issuelinks',
+  'created',
+  'updated',
 ] as const;
+
+export const MAX_CHANGELOG_HISTORIES = 50;
 
 export interface RawJiraUser {
   accountId?: string;
@@ -89,7 +93,33 @@ export interface RawJiraIssue {
     parent?: RawJiraParent | null;
     subtasks?: RawJiraSubtask[] | null;
     issuelinks?: RawJiraIssueLink[] | null;
+    created?: string | null;
+    updated?: string | null;
   };
+}
+
+export interface RawJiraChangelogItem {
+  field?: string;
+  fromString?: string | null;
+  toString?: string | null;
+}
+
+export interface RawJiraChangelogHistory {
+  id?: string;
+  created?: string;
+  author?: RawJiraUser | null;
+  items?: RawJiraChangelogItem[];
+}
+
+export interface RawJiraChangelogResponse {
+  values?: RawJiraChangelogHistory[];
+  isLast?: boolean;
+  total?: number;
+}
+
+export interface JiraChangelogFetchResult {
+  histories: RawJiraChangelogHistory[];
+  completeness: 'COMPLETE' | 'INCOMPLETE';
 }
 
 export type JiraRequester = (issueIdOrKey: string) => Promise<HttpResponseLike>;
@@ -180,4 +210,55 @@ export async function fetchJiraRemoteLinks(
   return payload.filter(
     (item): item is RawJiraRemoteLink => item !== null && typeof item === 'object'
   );
+}
+
+function defaultUserChangelogRequester(issueIdOrKey: string): Promise<HttpResponseLike> {
+  return api
+    .asUser()
+    .requestJira(
+      route`/rest/api/3/issue/${issueIdOrKey}/changelog?maxResults=${MAX_CHANGELOG_HISTORIES}`,
+      {
+        headers: {
+          Accept: 'application/json',
+        },
+      }
+    );
+}
+
+/**
+ * Fetches bounded Jira issue changelog histories (max 50) using `asUser()`.
+ * Reports `INCOMPLETE` when Jira indicates additional pages or truncated totals.
+ */
+export async function fetchJiraIssueChangelog(
+  issueIdOrKey: string,
+  options: {
+    requester?: JiraRequester;
+    retry?: RetryOptions;
+  } = {}
+): Promise<JiraChangelogFetchResult> {
+  const trimmed = issueIdOrKey.trim();
+  if (!trimmed) {
+    return { histories: [], completeness: 'COMPLETE' };
+  }
+
+  const requester = options.requester ?? defaultUserChangelogRequester;
+  const response = await executeWithRetry(() => requester(trimmed), options.retry);
+  const payload = (await response.json()) as RawJiraChangelogResponse | null;
+
+  if (!payload || typeof payload !== 'object' || !Array.isArray(payload.values)) {
+    throw new IntegrationError({
+      code: 'UPSTREAM_ERROR',
+      retryable: false,
+      message: 'Jira returned an unexpected changelog payload.',
+    });
+  }
+
+  const histories = payload.values.filter(
+    (h): h is RawJiraChangelogHistory => h !== null && typeof h === 'object'
+  );
+  const hasMoreByFlag = payload.isLast === false;
+  const hasMoreByTotal = typeof payload.total === 'number' && payload.total > histories.length;
+  const completeness = hasMoreByFlag || hasMoreByTotal ? 'INCOMPLETE' : 'COMPLETE';
+
+  return { histories, completeness };
 }

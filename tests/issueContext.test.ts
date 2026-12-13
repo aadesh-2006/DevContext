@@ -101,6 +101,10 @@ describe('handleGetIssueContext', () => {
         subtasks: [],
         issueLinks: [],
         references: [],
+        createdAt: null,
+        updatedAt: null,
+        statusTransitions: [],
+        changelogCompleteness: 'UNAVAILABLE',
       },
     });
   });

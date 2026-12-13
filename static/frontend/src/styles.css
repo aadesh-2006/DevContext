@@ -433,3 +433,61 @@ body {
   font-weight: 600;
   color: #172b4d;
 }
+
+.inv-healthy {
+  background-color: #e3fcef;
+  color: #006644;
+}
+
+.inv-attention_needed {
+  background-color: #fffae6;
+  color: #974f0c;
+}
+
+.inv-blocked {
+  background-color: #ffebe6;
+  color: #bf2600;
+}
+
+.sev-high {
+  background-color: #ffebe6;
+  color: #bf2600;
+}
+
+.sev-medium {
+  background-color: #fffae6;
+  color: #974f0c;
+}
+
+.sev-low {
+  background-color: #ebecf0;
+  color: #42526e;
+}
+
+.search-section {
+  margin-top: 10px;
+}
+
+.search-row {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.search-input {
+  flex: 1 1 auto;
+  padding: 6px 8px;
+  border: 1px solid #dfe1e6;
+  border-radius: 4px;
+  font-size: 13px;
+}
+
+.search-feedback {
+  margin-top: 6px;
+}
+
+.search-results {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}

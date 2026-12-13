@@ -6,7 +6,9 @@ import {
 import { IntegrationError, RetryOptions } from '../integrations/http';
 import {
   fetchJiraIssue,
+  fetchJiraIssueChangelog,
   fetchJiraRemoteLinks,
+  JiraChangelogFetchResult,
   JiraRequester,
   RawJiraRemoteLink,
 } from '../integrations/jira/jiraClient';
@@ -27,6 +29,7 @@ export interface ForgeIssueExtensionContext {
 export interface IssueContextServiceDeps {
   requester?: JiraRequester;
   remoteLinksRequester?: JiraRequester;
+  changelogRequester?: JiraRequester;
   confluenceRequester?: ConfluenceRequester;
   retry?: RetryOptions;
   now?: () => Date;
@@ -78,8 +81,9 @@ export async function getIssueContextForInvocation(
 
   try {
     const shouldFetchRemoteLinks = !deps.requester || Boolean(deps.remoteLinksRequester);
+    const shouldFetchChangelog = !deps.requester || Boolean(deps.changelogRequester);
 
-    const [rawIssue, remoteLinks] = await Promise.all([
+    const [rawIssue, remoteLinks, changelogResult] = await Promise.all([
       fetchJiraIssue(issueIdOrKey, {
         requester: deps.requester,
         retry: deps.retry,
@@ -90,9 +94,17 @@ export async function getIssueContextForInvocation(
             retry: deps.retry,
           }).catch((): RawJiraRemoteLink[] => [])
         : Promise.resolve([] as RawJiraRemoteLink[]),
+      shouldFetchChangelog
+        ? fetchJiraIssueChangelog(issueIdOrKey, {
+            requester: deps.changelogRequester,
+            retry: deps.retry,
+          })
+            .then((res): { histories: JiraChangelogFetchResult['histories']; completeness: 'COMPLETE' | 'INCOMPLETE' | 'UNAVAILABLE' } => res)
+            .catch(() => ({ histories: [], completeness: 'UNAVAILABLE' as const }))
+        : Promise.resolve({ histories: [], completeness: 'UNAVAILABLE' as const }),
     ]);
 
-    const normalized = normalizeJiraIssue(rawIssue, remoteLinks);
+    const normalized = normalizeJiraIssue(rawIssue, remoteLinks, changelogResult);
 
     const shouldFetchConfluence = !deps.requester || Boolean(deps.confluenceRequester);
     const confluenceRefs = normalized.references

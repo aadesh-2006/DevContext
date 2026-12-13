@@ -1,12 +1,15 @@
 import type {
+  ChangelogCompleteness,
   JiraIssueLinkSummary,
   JiraParentIssueSummary,
   JiraProjectSummary,
+  JiraStatusTransition,
   JiraSubtaskSummary,
   JiraUserSummary,
   NormalizedJiraIssue,
 } from '../../shared/types';
 import type {
+  RawJiraChangelogHistory,
   RawJiraIssue,
   RawJiraIssueLink,
   RawJiraProject,
@@ -112,12 +115,46 @@ function normalizeIssueLinks(links: RawJiraIssueLink[] | null | undefined): Jira
   return normalized;
 }
 
+function normalizeStatusTransitions(
+  histories: RawJiraChangelogHistory[] | undefined
+): JiraStatusTransition[] {
+  if (!Array.isArray(histories)) {
+    return [];
+  }
+
+  const transitions: JiraStatusTransition[] = [];
+  for (const history of histories) {
+    if (!history || typeof history.created !== 'string' || !Array.isArray(history.items)) {
+      continue;
+    }
+    for (const item of history.items) {
+      if (!item || item.field !== 'status' || typeof item.toString !== 'string' || !item.toString) {
+        continue;
+      }
+      transitions.push({
+        id: history.id ? `${history.id}:${item.toString}` : `${history.created}:${item.toString}`,
+        fromStatus: typeof item.fromString === 'string' && item.fromString ? item.fromString : null,
+        toStatus: item.toString,
+        changedAt: history.created,
+        authorDisplayName: history.author?.displayName ?? undefined,
+      });
+    }
+  }
+
+  transitions.sort((a, b) => Date.parse(a.changedAt) - Date.parse(b.changedAt));
+  return transitions;
+}
+
 /**
  * Pure transformation from raw Jira REST v3 issue JSON into DevContext's canonical model.
  */
 export function normalizeJiraIssue(
   raw: RawJiraIssue,
-  remoteLinks: RawJiraRemoteLink[] = []
+  remoteLinks: RawJiraRemoteLink[] = [],
+  changelog: {
+    histories?: RawJiraChangelogHistory[];
+    completeness?: ChangelogCompleteness;
+  } = {}
 ): NormalizedJiraIssue {
   const fields = raw.fields ?? {};
   const description = extractAdfText(fields.description);
@@ -147,5 +184,9 @@ export function normalizeJiraIssue(
       descriptionText: description,
       remoteLinks,
     }),
+    createdAt: typeof fields.created === 'string' && fields.created ? fields.created : null,
+    updatedAt: typeof fields.updated === 'string' && fields.updated ? fields.updated : null,
+    statusTransitions: normalizeStatusTransitions(changelog.histories),
+    changelogCompleteness: changelog.completeness ?? 'UNAVAILABLE',
   };
 }

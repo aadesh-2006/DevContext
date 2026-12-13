@@ -6,8 +6,12 @@ import type {
   ConfluencePageResult,
   CrossSystemReferenceKind,
   HealthStatusResponse,
+  InvestigateIssueResponse,
   IssueContextResponse,
   NormalizedJiraIssue,
+  ProjectInvestigationBrief,
+  ProjectSearchHit,
+  SearchProjectContextResponse,
 } from '@shared/types';
 
 function formatReferenceKind(kind: CrossSystemReferenceKind): string {
@@ -46,6 +50,23 @@ type ImpactState =
   | { kind: 'success'; brief: ChangeImpactBrief }
   | { kind: 'error'; message: string; code?: string };
 
+type InvestigationState =
+  | { kind: 'loading' }
+  | { kind: 'success'; brief: ProjectInvestigationBrief }
+  | { kind: 'error'; message: string; code?: string };
+
+type SearchState =
+  | { kind: 'idle' }
+  | { kind: 'loading' }
+  | {
+      kind: 'success';
+      query: string;
+      results: ProjectSearchHit[];
+      repositorySnapshotAvailable: boolean;
+      notes: string[];
+    }
+  | { kind: 'error'; message: string; code?: string };
+
 function parseChangedFilesInput(raw: string): string[] {
   return raw
     .split(/[\r\n,]+/)
@@ -58,6 +79,11 @@ export default function App() {
   const [issueState, setIssueState] = useState<IssueState>({ kind: 'loading' });
   const [changedFilesText, setChangedFilesText] = useState('');
   const [impactState, setImpactState] = useState<ImpactState>({ kind: 'idle' });
+  const [investigationState, setInvestigationState] = useState<InvestigationState>({
+    kind: 'loading',
+  });
+  const [searchQuery, setSearchQuery] = useState('');
+  const [searchState, setSearchState] = useState<SearchState>({ kind: 'idle' });
 
   const fetchHealthStatus = useCallback(async () => {
     setHealthState({ kind: 'loading' });
@@ -107,10 +133,79 @@ export default function App() {
     }
   }, []);
 
+  const fetchInvestigation = useCallback(async () => {
+    setInvestigationState({ kind: 'loading' });
+    try {
+      const response = await invoke<InvestigateIssueResponse>('investigateIssueContext', {});
+      if (!response || typeof response.ok !== 'boolean') {
+        throw new Error('Received an unexpected investigation response.');
+      }
+      if (!response.ok) {
+        setInvestigationState({
+          kind: 'error',
+          code: response.error.code,
+          message: response.error.message,
+        });
+        return;
+      }
+      setInvestigationState({ kind: 'success', brief: response.brief });
+    } catch (err) {
+      const message =
+        err instanceof Error && err.message
+          ? err.message
+          : 'Unable to run project investigation.';
+      setInvestigationState({ kind: 'error', message });
+    }
+  }, []);
+
   useEffect(() => {
     void fetchHealthStatus();
     void fetchIssueContext();
-  }, [fetchHealthStatus, fetchIssueContext]);
+    void fetchInvestigation();
+  }, [fetchHealthStatus, fetchIssueContext, fetchInvestigation]);
+
+  const handleSearchContext = useCallback(async () => {
+    const trimmed = searchQuery.trim();
+    if (!trimmed) {
+      setSearchState({
+        kind: 'error',
+        code: 'INVALID_CONTEXT',
+        message: 'Enter a keyword to search Jira and Confluence context.',
+      });
+      return;
+    }
+
+    setSearchState({ kind: 'loading' });
+    try {
+      const response = await invoke<SearchProjectContextResponse>('searchProjectContext', {
+        query: trimmed,
+      });
+      if (!response || typeof response.ok !== 'boolean') {
+        throw new Error('Received an unexpected search response.');
+      }
+      if (!response.ok) {
+        setSearchState({
+          kind: 'error',
+          code: response.error.code,
+          message: response.error.message,
+        });
+        return;
+      }
+      setSearchState({
+        kind: 'success',
+        query: response.query,
+        results: response.results,
+        repositorySnapshotAvailable: response.repositorySnapshotAvailable,
+        notes: response.notes,
+      });
+    } catch (err) {
+      const message =
+        err instanceof Error && err.message
+          ? err.message
+          : 'Unable to search project context.';
+      setSearchState({ kind: 'error', message });
+    }
+  }, [searchQuery]);
 
   const handleAnalyzeImpact = useCallback(async () => {
     const changedFiles = parseChangedFilesInput(changedFilesText);
@@ -501,6 +596,182 @@ export default function App() {
             </div>
           </div>
         )}
+      </section>
+
+      <section className="status-card" aria-labelledby="investigation-heading">
+        <div className="status-card-header">
+          <h2 id="investigation-heading" className="section-title">
+            Project Investigation &amp; Context Search
+          </h2>
+          {investigationState.kind === 'success' && (
+            <div className="badge-group">
+              <span
+                className={`status-pill inv-${investigationState.brief.investigationStatus}`}
+              >
+                {investigationState.brief.investigationStatus.replace('_', ' ').toUpperCase()}
+              </span>
+              <span
+                className={`status-pill ${
+                  investigationState.brief.evidenceCompleteness.changelog === 'COMPLETE'
+                    ? 'status-ok'
+                    : 'status-degraded'
+                }`}
+              >
+                CHANGELOG: {investigationState.brief.evidenceCompleteness.changelog}
+              </span>
+            </div>
+          )}
+        </div>
+
+        {investigationState.kind === 'loading' && (
+          <div className="status-loading" role="status" aria-live="polite">
+            <span className="spinner" aria-hidden="true" />
+            <span>Investigating workflow signals and timeline…</span>
+          </div>
+        )}
+
+        {investigationState.kind === 'error' && (
+          <div className="status-error" role="alert">
+            <p className="error-title">
+              Project investigation unavailable
+              {investigationState.code ? ` (${investigationState.code})` : ''}
+            </p>
+            <p className="error-detail">{investigationState.message}</p>
+            <button
+              type="button"
+              className="retry-button"
+              onClick={() => void fetchInvestigation()}
+            >
+              Retry
+            </button>
+          </div>
+        )}
+
+        {investigationState.kind === 'success' && (
+          <div className="impact-brief">
+            <p className="heuristic-note">{investigationState.brief.statusReason}</p>
+
+            <div className="sub-section">
+              <h4 className="sub-section-title">Bottleneck &amp; Risk Signals</h4>
+              {investigationState.brief.signals.length === 0 ? (
+                <p className="empty-state">No workflow or documentation signals detected.</p>
+              ) : (
+                <ul className="relation-list">
+                  {investigationState.brief.signals.map((sig, idx) => (
+                    <li key={`${sig.kind}-${idx}`} className="relation-item">
+                      <span className={`relation-tag sev-${sig.severity}`}>
+                        {sig.severity.toUpperCase()}
+                      </span>
+                      <span className="relation-key">{sig.title}</span>
+                      <span className="relation-summary">{sig.detail}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            <div className="sub-section">
+              <h4 className="sub-section-title">Status Transition Timeline</h4>
+              {investigationState.brief.timeline.length === 0 ? (
+                <p className="empty-state">No status transitions recorded in available changelog.</p>
+              ) : (
+                <ul className="relation-list">
+                  {investigationState.brief.timeline.map((tr) => (
+                    <li key={tr.id} className="relation-item">
+                      <span className="relation-tag">
+                        {tr.fromStatus ?? 'Created'} → {tr.toStatus}
+                      </span>
+                      <span className="relation-summary">
+                        {new Date(tr.changedAt).toLocaleString()}
+                        {tr.authorDisplayName ? ` (${tr.authorDisplayName})` : ''}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            {investigationState.brief.unavailableCapabilities.length > 0 && (
+              <div className="sub-section">
+                <h4 className="sub-section-title">Unavailable Capabilities</h4>
+                {investigationState.brief.unavailableCapabilities.map((cap, idx) => (
+                  <p key={`cap-${idx}`} className="empty-state">
+                    {cap}
+                  </p>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        <div className="sub-section search-section">
+          <h4 className="sub-section-title">Investigate Context Search</h4>
+          <div className="search-row">
+            <input
+              type="text"
+              className="search-input"
+              aria-label="Search project context"
+              placeholder="Search Jira issue, Confluence docs, or code…"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+            />
+            <button
+              type="button"
+              className="primary-button"
+              disabled={searchState.kind === 'loading'}
+              onClick={() => void handleSearchContext()}
+            >
+              {searchState.kind === 'loading' ? 'Searching…' : 'Search'}
+            </button>
+          </div>
+
+          {searchState.kind === 'error' && (
+            <div className="status-error search-feedback" role="alert">
+              <p className="error-detail">{searchState.message}</p>
+            </div>
+          )}
+
+          {searchState.kind === 'success' && (
+            <div className="search-results">
+              {searchState.notes.map((note, idx) => (
+                <p key={`snote-${idx}`} className="empty-state">
+                  {note}
+                </p>
+              ))}
+              {searchState.results.length === 0 ? (
+                <p className="empty-state">
+                  No matching context chunks found for &ldquo;{searchState.query}&rdquo;.
+                </p>
+              ) : (
+                <ul className="confluence-list">
+                  {searchState.results.map((hit) => (
+                    <li key={hit.chunkId} className="confluence-card">
+                      <div className="confluence-card-header">
+                        {hit.url ? (
+                          <a
+                            className="relation-link confluence-title"
+                            href={hit.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            {hit.title}
+                          </a>
+                        ) : (
+                          <span className="confluence-title">{hit.title}</span>
+                        )}
+                        <span className="relation-status">{hit.source}</span>
+                      </div>
+                      <p className="heuristic-note">
+                        Matched: {hit.matchedTokens.join(', ')} (score {hit.score})
+                      </p>
+                      <p className="confluence-excerpt">{hit.snippet}</p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+        </div>
       </section>
 
       <section className="status-card" aria-labelledby="health-heading">

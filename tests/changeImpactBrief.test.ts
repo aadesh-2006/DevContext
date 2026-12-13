@@ -38,6 +38,10 @@ function makeIssue(): NormalizedJiraIssue {
         source: 'remote_link',
       },
     ],
+    createdAt: null,
+    updatedAt: null,
+    statusTransitions: [],
+    changelogCompleteness: 'COMPLETE',
   };
 }
 

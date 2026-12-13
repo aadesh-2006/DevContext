@@ -136,6 +136,10 @@ describe('normalizeJiraIssue', () => {
       subtasks: [],
       issueLinks: [],
       references: [],
+      createdAt: null,
+      updatedAt: null,
+      statusTransitions: [],
+      changelogCompleteness: 'UNAVAILABLE',
     });
   });
 
@@ -267,6 +271,10 @@ describe('normalizeJiraIssue', () => {
       subtasks: [],
       issueLinks: [],
       references: [],
+      createdAt: null,
+      updatedAt: null,
+      statusTransitions: [],
+      changelogCompleteness: 'UNAVAILABLE',
     });
   });
 });
