@@ -132,3 +132,76 @@ export type IssueContextResponse =
       ok: false;
       error: IssueContextError;
     };
+
+export interface AnalyzeChangeImpactRequest {
+  changedFiles: string[];
+  repositoryId?: string;
+  ref?: string;
+}
+
+export type BriefRiskLevel = 'low' | 'medium' | 'high';
+
+export interface PossibleDocMatch {
+  filePath: string;
+  role: 'changed' | 'affected';
+  matchedTokens: string[];
+  matchedEntities: Array<{
+    id: string;
+    kind: string;
+    title: string;
+    url?: string;
+  }>;
+}
+
+export interface ChangeImpactBrief {
+  issueKey: string;
+  generatedAt: string;
+  changedFiles: string[];
+  confirmedImpact: {
+    available: boolean;
+    directDependents: string[];
+    transitiveDependents: string[];
+    affectedFiles: string[];
+    hasCycle: boolean;
+    riskLevel: BriefRiskLevel | null;
+    riskReasons: string[];
+  };
+  possibleDocMatches: PossibleDocMatch[];
+  insufficientEvidence: {
+    snapshotAvailable: boolean;
+    snapshotComplete: boolean;
+    truncationReasons: string[];
+    missingChangedFiles: string[];
+    insufficientEvidenceFiles: string[];
+    unmatchedFiles: string[];
+    failedConfluencePages: Array<{
+      pageId: string;
+      code: string;
+      message: string;
+      url?: string;
+    }>;
+    notes: string[];
+  };
+  linkedContext: {
+    issueSummary: string;
+    relatedIssuesCount: number;
+    subtasksCount: number;
+    confluenceDocsCount: number;
+    bitbucketReferences: Array<{
+      kind: 'bitbucket_pr' | 'bitbucket_repo';
+      identifier: string;
+      title?: string;
+      url?: string;
+    }>;
+  };
+}
+
+export type AnalyzeChangeImpactResponse =
+  | {
+      ok: true;
+      brief: ChangeImpactBrief;
+    }
+  | {
+      ok: false;
+      error: IssueContextError;
+    };

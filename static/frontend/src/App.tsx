@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { invoke } from '@forge/bridge';
 import type {
+  AnalyzeChangeImpactResponse,
+  ChangeImpactBrief,
   ConfluencePageResult,
   CrossSystemReferenceKind,
   HealthStatusResponse,
@@ -38,9 +40,24 @@ type IssueState =
     }
   | { kind: 'error'; message: string; code?: string; retryable: boolean };
 
+type ImpactState =
+  | { kind: 'idle' }
+  | { kind: 'loading' }
+  | { kind: 'success'; brief: ChangeImpactBrief }
+  | { kind: 'error'; message: string; code?: string };
+
+function parseChangedFilesInput(raw: string): string[] {
+  return raw
+    .split(/[\r\n,]+/)
+    .map((entry) => entry.trim())
+    .filter((entry) => entry.length > 0);
+}
+
 export default function App() {
   const [healthState, setHealthState] = useState<HealthState>({ kind: 'loading' });
   const [issueState, setIssueState] = useState<IssueState>({ kind: 'loading' });
+  const [changedFilesText, setChangedFilesText] = useState('');
+  const [impactState, setImpactState] = useState<ImpactState>({ kind: 'idle' });
 
   const fetchHealthStatus = useCallback(async () => {
     setHealthState({ kind: 'loading' });
@@ -94,6 +111,43 @@ export default function App() {
     void fetchHealthStatus();
     void fetchIssueContext();
   }, [fetchHealthStatus, fetchIssueContext]);
+
+  const handleAnalyzeImpact = useCallback(async () => {
+    const changedFiles = parseChangedFilesInput(changedFilesText);
+    if (changedFiles.length === 0) {
+      setImpactState({
+        kind: 'error',
+        code: 'INVALID_CONTEXT',
+        message: 'Enter at least one changed file path (comma or newline separated).',
+      });
+      return;
+    }
+
+    setImpactState({ kind: 'loading' });
+    try {
+      const response = await invoke<AnalyzeChangeImpactResponse>('analyzeChangeImpact', {
+        changedFiles,
+      });
+      if (!response || typeof response.ok !== 'boolean') {
+        throw new Error('Received an unexpected change impact response.');
+      }
+      if (!response.ok) {
+        setImpactState({
+          kind: 'error',
+          code: response.error.code,
+          message: response.error.message,
+        });
+        return;
+      }
+      setImpactState({ kind: 'success', brief: response.brief });
+    } catch (err) {
+      const message =
+        err instanceof Error && err.message
+          ? err.message
+          : 'Unable to run change impact analysis.';
+      setImpactState({ kind: 'error', message });
+    }
+  }, [changedFilesText]);
 
   return (
     <main className="panel">
@@ -304,6 +358,146 @@ export default function App() {
                   ))}
                 </ul>
               )}
+            </div>
+          </div>
+        )}
+      </section>
+
+      <section className="status-card" aria-labelledby="impact-heading">
+        <div className="status-card-header">
+          <h2 id="impact-heading" className="section-title">
+            Change Impact Intelligence
+          </h2>
+          {impactState.kind === 'success' && (
+            <div className="badge-group">
+              {impactState.brief.confirmedImpact.riskLevel && (
+                <span
+                  className={`status-pill risk-${impactState.brief.confirmedImpact.riskLevel}`}
+                >
+                  STRUCTURAL RISK: {impactState.brief.confirmedImpact.riskLevel.toUpperCase()}
+                </span>
+              )}
+              <span
+                className={`status-pill ${
+                  impactState.brief.insufficientEvidence.snapshotComplete
+                    ? 'status-ok'
+                    : 'status-degraded'
+                }`}
+              >
+                {!impactState.brief.insufficientEvidence.snapshotAvailable
+                  ? 'NO SNAPSHOT'
+                  : impactState.brief.insufficientEvidence.snapshotComplete
+                    ? 'COMPLETE SNAPSHOT'
+                    : 'PARTIAL SNAPSHOT'}
+              </span>
+            </div>
+          )}
+        </div>
+
+        <div className="impact-form">
+          <label htmlFor="changed-files-input" className="impact-label">
+            Changed file paths (one per line or comma-separated)
+          </label>
+          <textarea
+            id="changed-files-input"
+            className="impact-textarea"
+            rows={3}
+            placeholder="src/auth/session.ts&#10;shared/types.ts"
+            value={changedFilesText}
+            onChange={(e) => setChangedFilesText(e.target.value)}
+          />
+          <div className="impact-actions">
+            <button
+              type="button"
+              className="primary-button"
+              disabled={impactState.kind === 'loading'}
+              onClick={() => void handleAnalyzeImpact()}
+            >
+              {impactState.kind === 'loading' ? 'Analyzing…' : 'Analyze Impact'}
+            </button>
+          </div>
+        </div>
+
+        {impactState.kind === 'error' && (
+          <div className="status-error" role="alert">
+            <p className="error-title">
+              Impact analysis unavailable{impactState.code ? ` (${impactState.code})` : ''}
+            </p>
+            <p className="error-detail">{impactState.message}</p>
+          </div>
+        )}
+
+        {impactState.kind === 'success' && (
+          <div className="impact-brief">
+            <p className="heuristic-note">
+              Structural risk reflects dependency fan-out and cycles only — not a statistical
+              prediction of regression.
+            </p>
+
+            <div className="sub-section">
+              <h4 className="sub-section-title">Confirmed Structural Impact</h4>
+              {!impactState.brief.confirmedImpact.available ? (
+                <p className="empty-state">
+                  No repository snapshot is connected; structural dependencies could not be
+                  computed.
+                </p>
+              ) : (
+                <div className="impact-details">
+                  <p className="impact-metric">
+                    Direct dependents: {impactState.brief.confirmedImpact.directDependents.length} |{' '}
+                    Transitive dependents:{' '}
+                    {impactState.brief.confirmedImpact.transitiveDependents.length}
+                    {impactState.brief.confirmedImpact.hasCycle ? ' | Cycle detected' : ''}
+                  </p>
+                  {impactState.brief.confirmedImpact.affectedFiles.length > 0 ? (
+                    <ul className="relation-list">
+                      {impactState.brief.confirmedImpact.affectedFiles.map((filePath) => (
+                        <li key={`dep-${filePath}`} className="relation-item">
+                          <span className="relation-tag">Affected</span>
+                          <span className="relation-key">{filePath}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="empty-state">No downstream dependent files detected.</p>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <div className="sub-section">
+              <h4 className="sub-section-title">Possible Documentation Matches (Lexical)</h4>
+              {impactState.brief.possibleDocMatches.length === 0 ? (
+                <p className="empty-state">No lexical documentation matches found.</p>
+              ) : (
+                <ul className="relation-list">
+                  {impactState.brief.possibleDocMatches.map((match) => (
+                    <li key={`doc-${match.filePath}`} className="relation-item">
+                      <span className="relation-tag">{match.role}</span>
+                      <span className="relation-key">{match.filePath}</span>
+                      <span className="relation-summary">
+                        tokens: {match.matchedTokens.join(', ')} (
+                        {match.matchedEntities.map((e) => e.title).join('; ')})
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            <div className="sub-section">
+              <h4 className="sub-section-title">Evidence Completeness &amp; Warnings</h4>
+              {impactState.brief.insufficientEvidence.missingChangedFiles.length > 0 && (
+                <p className="empty-state">
+                  Missing from snapshot:{' '}
+                  {impactState.brief.insufficientEvidence.missingChangedFiles.join(', ')}
+                </p>
+              )}
+              {impactState.brief.insufficientEvidence.notes.map((note, idx) => (
+                <p key={`note-${idx}`} className="empty-state">
+                  {note}
+                </p>
+              ))}
             </div>
           </div>
         )}
