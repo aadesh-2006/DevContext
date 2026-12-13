@@ -18,6 +18,7 @@ export const JIRA_ISSUE_FIELDS = [
 ] as const;
 
 export const MAX_CHANGELOG_HISTORIES = 50;
+export const MAX_JIRA_COMMENTS = 25;
 
 export interface RawJiraUser {
   accountId?: string;
@@ -119,6 +120,27 @@ export interface RawJiraChangelogResponse {
 
 export interface JiraChangelogFetchResult {
   histories: RawJiraChangelogHistory[];
+  completeness: 'COMPLETE' | 'INCOMPLETE';
+}
+
+export interface RawJiraComment {
+  id?: string;
+  self?: string;
+  author?: RawJiraUser | null;
+  created?: string;
+  updated?: string;
+  body?: unknown;
+}
+
+export interface RawJiraCommentsResponse {
+  comments?: RawJiraComment[];
+  total?: number;
+  maxResults?: number;
+  startAt?: number;
+}
+
+export interface JiraCommentsFetchResult {
+  comments: RawJiraComment[];
   completeness: 'COMPLETE' | 'INCOMPLETE';
 }
 
@@ -261,4 +283,54 @@ export async function fetchJiraIssueChangelog(
   const completeness = hasMoreByFlag || hasMoreByTotal ? 'INCOMPLETE' : 'COMPLETE';
 
   return { histories, completeness };
+}
+
+function defaultUserCommentsRequester(issueIdOrKey: string): Promise<HttpResponseLike> {
+  return api
+    .asUser()
+    .requestJira(
+      route`/rest/api/3/issue/${issueIdOrKey}/comment?maxResults=${MAX_JIRA_COMMENTS}&orderBy=-created`,
+      {
+        headers: {
+          Accept: 'application/json',
+        },
+      }
+    );
+}
+
+/**
+ * Fetches bounded Jira issue comments (max 25, newest first) using `asUser()`.
+ * Reports `INCOMPLETE` when Jira indicates total comments exceed returned results.
+ */
+export async function fetchJiraIssueComments(
+  issueIdOrKey: string,
+  options: {
+    requester?: JiraRequester;
+    retry?: RetryOptions;
+  } = {}
+): Promise<JiraCommentsFetchResult> {
+  const trimmed = issueIdOrKey.trim();
+  if (!trimmed) {
+    return { comments: [], completeness: 'COMPLETE' };
+  }
+
+  const requester = options.requester ?? defaultUserCommentsRequester;
+  const response = await executeWithRetry(() => requester(trimmed), options.retry);
+  const payload = (await response.json()) as RawJiraCommentsResponse | null;
+
+  if (!payload || typeof payload !== 'object' || !Array.isArray(payload.comments)) {
+    throw new IntegrationError({
+      code: 'UPSTREAM_ERROR',
+      retryable: false,
+      message: 'Jira returned an unexpected comments payload.',
+    });
+  }
+
+  const comments = payload.comments.filter(
+    (c): c is RawJiraComment => c !== null && typeof c === 'object'
+  );
+  const hasMoreByTotal = typeof payload.total === 'number' && payload.total > comments.length;
+  const completeness = hasMoreByTotal ? 'INCOMPLETE' : 'COMPLETE';
+
+  return { comments, completeness };
 }

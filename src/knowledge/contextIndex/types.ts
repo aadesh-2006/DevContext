@@ -4,6 +4,7 @@ import type { ChangeSetImpactResult } from '../impact/changeImpact';
 
 export type ContextEntityKind =
   | 'jira_issue'
+  | 'jira_comment'
   | 'confluence_page'
   | 'bitbucket_pr'
   | 'bitbucket_repo'
@@ -22,6 +23,7 @@ export type ContextLinkKind =
   | 'parent_of'
   | 'subtask_of'
   | 'issue_link'
+  | 'comment_on'
   | 'references'
   | 'documented_by'
   | 'depends_on'
@@ -36,7 +38,11 @@ export interface ContextLink {
   label?: string;
 }
 
-export type ContextChunkSource = 'jira_issue' | 'confluence_page' | 'code_file';
+export type ContextChunkSource =
+  | 'jira_issue'
+  | 'jira_comment'
+  | 'confluence_page'
+  | 'code_file';
 
 export interface ContextChunk {
   id: string;

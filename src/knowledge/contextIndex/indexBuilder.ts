@@ -178,6 +178,38 @@ export function buildUnifiedContextIndex(
         addLink(primaryIssueEntityId, entityId, 'references');
       }
     }
+
+    for (const comment of issue.comments) {
+      if (!comment.id || !comment.bodyText.trim()) {
+        continue;
+      }
+      const commentEntityId = `jira_comment:${issue.key.trim().toUpperCase()}:${comment.id}`;
+      const commentTitle = comment.authorDisplayName
+        ? `${issue.key} comment by ${comment.authorDisplayName}`
+        : `${issue.key} comment #${comment.id}`;
+
+      upsertEntity({
+        id: commentEntityId,
+        kind: 'jira_comment',
+        title: commentTitle,
+        url: comment.url,
+        metadata: {
+          issueKey: issue.key,
+          commentId: comment.id,
+          authorDisplayName: comment.authorDisplayName,
+          createdAt: comment.createdAt,
+          updatedAt: comment.updatedAt,
+        },
+      });
+      addLink(commentEntityId, primaryIssueEntityId, 'comment_on');
+      addChunk({
+        id: `chunk:${commentEntityId}`,
+        entityId: commentEntityId,
+        source: 'jira_comment',
+        title: commentTitle,
+        text: comment.bodyText,
+      });
+    }
   }
 
   for (const entry of input.confluencePages ?? []) {

@@ -161,7 +161,12 @@ export function correlateChangesWithDocs(
   index: UnifiedContextIndex
 ): ChangeDocCorrelationResult {
   const docChunks = index.chunks
-    .filter((chunk) => chunk.source === 'jira_issue' || chunk.source === 'confluence_page')
+    .filter(
+      (chunk) =>
+        chunk.source === 'jira_issue' ||
+        chunk.source === 'jira_comment' ||
+        chunk.source === 'confluence_page'
+    )
     .map((chunk) => ({
       entityId: chunk.entityId,
       tokenSet: new Set(tokenizeText(chunk.text)),

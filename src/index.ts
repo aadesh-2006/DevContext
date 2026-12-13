@@ -6,6 +6,7 @@ import {
   handleSearchProjectContext,
 } from './resolvers/investigation';
 import { handleGetIssueContext } from './resolvers/issueContext';
+import { handleQueryOrganizationalMemory } from './resolvers/memory';
 
 const resolver = new Resolver();
 
@@ -27,6 +28,10 @@ resolver.define('investigateIssueContext', async (req) => {
 
 resolver.define('searchProjectContext', async (req) => {
   return handleSearchProjectContext(req);
+});
+
+resolver.define('queryOrganizationalMemory', async (req) => {
+  return handleQueryOrganizationalMemory(req);
 });
 
 export const handler = resolver.getDefinitions();

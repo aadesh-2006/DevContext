@@ -38,6 +38,8 @@ function makeBaseIssue(overrides: Partial<NormalizedJiraIssue> = {}): Normalized
     updatedAt: '2026-12-10T00:00:00.000Z',
     statusTransitions: [],
     changelogCompleteness: 'COMPLETE',
+    comments: [],
+    commentsCompleteness: 'COMPLETE',
     ...overrides,
   };
 }

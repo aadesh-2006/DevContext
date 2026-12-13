@@ -9,8 +9,10 @@ import type {
   InvestigateIssueResponse,
   IssueContextResponse,
   NormalizedJiraIssue,
+  OrganizationalMemoryResult,
   ProjectInvestigationBrief,
   ProjectSearchHit,
+  QueryOrganizationalMemoryResponse,
   SearchProjectContextResponse,
 } from '@shared/types';
 
@@ -67,6 +69,12 @@ type SearchState =
     }
   | { kind: 'error'; message: string; code?: string };
 
+type MemoryState =
+  | { kind: 'idle' }
+  | { kind: 'loading' }
+  | { kind: 'success'; result: OrganizationalMemoryResult }
+  | { kind: 'error'; message: string; code?: string };
+
 function parseChangedFilesInput(raw: string): string[] {
   return raw
     .split(/[\r\n,]+/)
@@ -84,6 +92,8 @@ export default function App() {
   });
   const [searchQuery, setSearchQuery] = useState('');
   const [searchState, setSearchState] = useState<SearchState>({ kind: 'idle' });
+  const [memoryQuestion, setMemoryQuestion] = useState('');
+  const [memoryState, setMemoryState] = useState<MemoryState>({ kind: 'idle' });
 
   const fetchHealthStatus = useCallback(async () => {
     setHealthState({ kind: 'loading' });
@@ -206,6 +216,44 @@ export default function App() {
       setSearchState({ kind: 'error', message });
     }
   }, [searchQuery]);
+
+  const handleQueryMemory = useCallback(async () => {
+    const trimmed = memoryQuestion.trim();
+    if (!trimmed) {
+      setMemoryState({
+        kind: 'error',
+        code: 'INVALID_CONTEXT',
+        message: 'Enter a question about decisions, rationale, or historical context.',
+      });
+      return;
+    }
+
+    setMemoryState({ kind: 'loading' });
+    try {
+      const response = await invoke<QueryOrganizationalMemoryResponse>(
+        'queryOrganizationalMemory',
+        { question: trimmed }
+      );
+      if (!response || typeof response.ok !== 'boolean') {
+        throw new Error('Received an unexpected organizational memory response.');
+      }
+      if (!response.ok) {
+        setMemoryState({
+          kind: 'error',
+          code: response.error.code,
+          message: response.error.message,
+        });
+        return;
+      }
+      setMemoryState({ kind: 'success', result: response.result });
+    } catch (err) {
+      const message =
+        err instanceof Error && err.message
+          ? err.message
+          : 'Unable to query organizational memory.';
+      setMemoryState({ kind: 'error', message });
+    }
+  }, [memoryQuestion]);
 
   const handleAnalyzeImpact = useCallback(async () => {
     const changedFiles = parseChangedFilesInput(changedFilesText);
@@ -772,6 +820,136 @@ export default function App() {
             </div>
           )}
         </div>
+      </section>
+
+      <section className="status-card" aria-labelledby="memory-heading">
+        <div className="status-card-header">
+          <h2 id="memory-heading" className="section-title">
+            Organizational Memory
+          </h2>
+          {memoryState.kind === 'success' && (
+            <span
+              className={`status-pill ${
+                memoryState.result.evidenceCompleteness.comments === 'COMPLETE'
+                  ? 'status-ok'
+                  : 'status-degraded'
+              }`}
+            >
+              COMMENTS: {memoryState.result.evidenceCompleteness.comments}
+            </span>
+          )}
+        </div>
+
+        <div className="search-row">
+          <input
+            type="text"
+            className="search-input"
+            aria-label="Ask organizational memory"
+            placeholder="Why was this built this way? (e.g., Forge, token refresh)"
+            value={memoryQuestion}
+            onChange={(e) => setMemoryQuestion(e.target.value)}
+          />
+          <button
+            type="button"
+            className="primary-button"
+            disabled={memoryState.kind === 'loading'}
+            onClick={() => void handleQueryMemory()}
+          >
+            {memoryState.kind === 'loading' ? 'Querying…' : 'Ask Memory'}
+          </button>
+        </div>
+
+        {memoryState.kind === 'error' && (
+          <div className="status-error search-feedback" role="alert">
+            <p className="error-title">
+              Organizational memory unavailable
+              {memoryState.code ? ` (${memoryState.code})` : ''}
+            </p>
+            <p className="error-detail">{memoryState.message}</p>
+          </div>
+        )}
+
+        {memoryState.kind === 'success' && (
+          <div className="impact-brief">
+            <p className="heuristic-note">{memoryState.result.message}</p>
+
+            <div className="sub-section">
+              <h4 className="sub-section-title">Cited Evidence Snippets</h4>
+              {!memoryState.result.hasRelevantEvidence ? (
+                <p className="empty-state">
+                  No relevant citations found in Jira issue, comments, or linked Confluence docs.
+                </p>
+              ) : (
+                <ul className="confluence-list">
+                  {memoryState.result.citations.map((cit) => (
+                    <li key={cit.chunkId} className="confluence-card">
+                      <div className="confluence-card-header">
+                        {cit.url ? (
+                          <a
+                            className="relation-link confluence-title"
+                            href={cit.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            {cit.title}
+                          </a>
+                        ) : (
+                          <span className="confluence-title">{cit.title}</span>
+                        )}
+                        <span className="relation-status">{cit.source}</span>
+                      </div>
+                      <p className="heuristic-note">
+                        {cit.authorDisplayName ? `By ${cit.authorDisplayName} | ` : ''}
+                        {cit.timestamp ? `${new Date(cit.timestamp).toLocaleString()} | ` : ''}
+                        Matched: {cit.matchedTokens.join(', ')}
+                      </p>
+                      <p className="confluence-excerpt">{cit.snippet}</p>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+
+            {memoryState.result.decisionCues.length > 0 && (
+              <div className="sub-section">
+                <h4 className="sub-section-title">Decision-Cue Indicators (Heuristic)</h4>
+                <ul className="relation-list">
+                  {memoryState.result.decisionCues.map((cue) => (
+                    <li key={`cue-${cue.entityId}`} className="relation-item">
+                      <span className="relation-tag">{cue.cueTerms.join(', ')}</span>
+                      <span className="relation-key">{cue.title}</span>
+                      <span className="relation-summary">{cue.excerpt}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {memoryState.result.stalenessSignals.length > 0 && (
+              <div className="sub-section">
+                <h4 className="sub-section-title">Documentation Staleness Signals</h4>
+                <ul className="relation-list">
+                  {memoryState.result.stalenessSignals.map((sig) => (
+                    <li key={`stale-${sig.pageId}`} className="relation-item">
+                      <span className="relation-tag">{sig.elapsedDays}d older</span>
+                      <span className="relation-key">{sig.pageTitle}</span>
+                      <span className="relation-summary">{sig.note}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            <div className="sub-section">
+              <h4 className="sub-section-title">Unavailable Capabilities</h4>
+              {memoryState.result.unavailableCapabilities.map((cap, idx) => (
+                <p key={`mcap-${idx}`} className="empty-state">
+                  {cap}
+                </p>
+              ))}
+            </div>
+          </div>
+        )}
       </section>
 
       <section className="status-card" aria-labelledby="health-heading">

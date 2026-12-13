@@ -42,6 +42,8 @@ function makeIssue(): NormalizedJiraIssue {
     updatedAt: null,
     statusTransitions: [],
     changelogCompleteness: 'COMPLETE',
+    comments: [],
+    commentsCompleteness: 'COMPLETE',
   };
 }
 

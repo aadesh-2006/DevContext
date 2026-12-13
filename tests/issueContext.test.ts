@@ -105,6 +105,8 @@ describe('handleGetIssueContext', () => {
         updatedAt: null,
         statusTransitions: [],
         changelogCompleteness: 'UNAVAILABLE',
+        comments: [],
+        commentsCompleteness: 'UNAVAILABLE',
       },
     });
   });

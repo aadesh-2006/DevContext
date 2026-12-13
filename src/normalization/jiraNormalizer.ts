@@ -1,5 +1,7 @@
 import type {
   ChangelogCompleteness,
+  CommentsCompleteness,
+  JiraCommentSummary,
   JiraIssueLinkSummary,
   JiraParentIssueSummary,
   JiraProjectSummary,
@@ -10,6 +12,7 @@ import type {
 } from '../../shared/types';
 import type {
   RawJiraChangelogHistory,
+  RawJiraComment,
   RawJiraIssue,
   RawJiraIssueLink,
   RawJiraProject,
@@ -145,6 +148,51 @@ function normalizeStatusTransitions(
   return transitions;
 }
 
+function normalizeComments(
+  rawComments: RawJiraComment[] | undefined,
+  issueKey: string
+): JiraCommentSummary[] {
+  if (!Array.isArray(rawComments)) {
+    return [];
+  }
+
+  const normalized: JiraCommentSummary[] = [];
+  const seenIds = new Set<string>();
+
+  for (const comment of rawComments) {
+    if (!comment || typeof comment.id !== 'string' || !comment.id.trim()) {
+      continue;
+    }
+    const id = comment.id.trim();
+    if (seenIds.has(id)) {
+      continue;
+    }
+
+    const bodyText = extractAdfText(comment.body);
+    if (!bodyText) {
+      continue;
+    }
+
+    seenIds.add(id);
+    const url =
+      typeof comment.self === 'string' && /^https?:\/\//i.test(comment.self.trim())
+        ? comment.self.trim()
+        : undefined;
+
+    normalized.push({
+      id,
+      issueKey,
+      authorDisplayName: comment.author?.displayName ?? null,
+      createdAt: typeof comment.created === 'string' && comment.created ? comment.created : null,
+      updatedAt: typeof comment.updated === 'string' && comment.updated ? comment.updated : null,
+      bodyText,
+      url,
+    });
+  }
+
+  return normalized;
+}
+
 /**
  * Pure transformation from raw Jira REST v3 issue JSON into DevContext's canonical model.
  */
@@ -154,6 +202,10 @@ export function normalizeJiraIssue(
   changelog: {
     histories?: RawJiraChangelogHistory[];
     completeness?: ChangelogCompleteness;
+  } = {},
+  commentsData: {
+    comments?: RawJiraComment[];
+    completeness?: CommentsCompleteness;
   } = {}
 ): NormalizedJiraIssue {
   const fields = raw.fields ?? {};
@@ -188,5 +240,7 @@ export function normalizeJiraIssue(
     updatedAt: typeof fields.updated === 'string' && fields.updated ? fields.updated : null,
     statusTransitions: normalizeStatusTransitions(changelog.histories),
     changelogCompleteness: changelog.completeness ?? 'UNAVAILABLE',
+    comments: normalizeComments(commentsData.comments, key),
+    commentsCompleteness: commentsData.completeness ?? 'UNAVAILABLE',
   };
 }

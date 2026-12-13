@@ -69,6 +69,17 @@ export interface CrossSystemReference {
 }
 
 export type ChangelogCompleteness = 'COMPLETE' | 'INCOMPLETE' | 'UNAVAILABLE';
+export type CommentsCompleteness = 'COMPLETE' | 'INCOMPLETE' | 'UNAVAILABLE';
+
+export interface JiraCommentSummary {
+  id: string;
+  issueKey: string;
+  authorDisplayName: string | null;
+  createdAt: string | null;
+  updatedAt: string | null;
+  bodyText: string;
+  url?: string;
+}
 
 export interface JiraStatusTransition {
   id: string;
@@ -104,6 +115,8 @@ export interface NormalizedJiraIssue {
   updatedAt: string | null;
   statusTransitions: JiraStatusTransition[];
   changelogCompleteness: ChangelogCompleteness;
+  comments: JiraCommentSummary[];
+  commentsCompleteness: CommentsCompleteness;
 }
 
 export interface NormalizedConfluencePage {
@@ -268,7 +281,7 @@ export type InvestigateIssueResponse =
 export interface ProjectSearchHit {
   chunkId: string;
   entityId: string;
-  source: 'jira_issue' | 'confluence_page' | 'code_file';
+  source: 'jira_issue' | 'jira_comment' | 'confluence_page' | 'code_file';
   title: string;
   snippet: string;
   url?: string;
@@ -290,6 +303,73 @@ export type SearchProjectContextResponse =
       results: ProjectSearchHit[];
       repositorySnapshotAvailable: boolean;
       notes: string[];
+    }
+  | {
+      ok: false;
+      error: IssueContextError;
+    };
+
+export interface MemoryCitationHit {
+  chunkId: string;
+  entityId: string;
+  source: 'jira_issue' | 'jira_comment' | 'confluence_page';
+  title: string;
+  snippet: string;
+  authorDisplayName?: string | null;
+  timestamp?: string | null;
+  url?: string;
+  score: number;
+  matchedTokens: string[];
+}
+
+export interface DecisionCueMatch {
+  entityId: string;
+  source: 'jira_issue' | 'jira_comment' | 'confluence_page';
+  title: string;
+  cueTerms: string[];
+  excerpt: string;
+  timestamp?: string | null;
+}
+
+export interface StalenessSignal {
+  pageId: string;
+  pageTitle: string;
+  pageUpdatedAt: string;
+  issueUpdatedAt: string;
+  elapsedDays: number;
+  thresholdDays: number;
+  url?: string;
+  note: string;
+}
+
+export interface OrganizationalMemoryResult {
+  issueKey: string;
+  question: string;
+  generatedAt: string;
+  hasRelevantEvidence: boolean;
+  message: string;
+  citations: MemoryCitationHit[];
+  decisionCues: DecisionCueMatch[];
+  stalenessSignals: StalenessSignal[];
+  evidenceCompleteness: {
+    comments: CommentsCompleteness;
+    changelog: ChangelogCompleteness;
+    confluenceDocsAccessible: number;
+    confluenceDocsFailed: number;
+  };
+  unavailableCapabilities: string[];
+}
+
+export interface QueryOrganizationalMemoryRequest {
+  question: string;
+  limit?: number;
+  stalenessThresholdDays?: number;
+}
+
+export type QueryOrganizationalMemoryResponse =
+  | {
+      ok: true;
+      result: OrganizationalMemoryResult;
     }
   | {
       ok: false;

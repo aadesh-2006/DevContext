@@ -140,6 +140,8 @@ describe('normalizeJiraIssue', () => {
       updatedAt: null,
       statusTransitions: [],
       changelogCompleteness: 'UNAVAILABLE',
+      comments: [],
+      commentsCompleteness: 'UNAVAILABLE',
     });
   });
 
@@ -275,6 +277,8 @@ describe('normalizeJiraIssue', () => {
       updatedAt: null,
       statusTransitions: [],
       changelogCompleteness: 'UNAVAILABLE',
+      comments: [],
+      commentsCompleteness: 'UNAVAILABLE',
     });
   });
 });

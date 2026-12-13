@@ -7,8 +7,10 @@ import { IntegrationError, RetryOptions } from '../integrations/http';
 import {
   fetchJiraIssue,
   fetchJiraIssueChangelog,
+  fetchJiraIssueComments,
   fetchJiraRemoteLinks,
   JiraChangelogFetchResult,
+  JiraCommentsFetchResult,
   JiraRequester,
   RawJiraRemoteLink,
 } from '../integrations/jira/jiraClient';
@@ -30,6 +32,7 @@ export interface IssueContextServiceDeps {
   requester?: JiraRequester;
   remoteLinksRequester?: JiraRequester;
   changelogRequester?: JiraRequester;
+  commentsRequester?: JiraRequester;
   confluenceRequester?: ConfluenceRequester;
   retry?: RetryOptions;
   now?: () => Date;
@@ -82,8 +85,9 @@ export async function getIssueContextForInvocation(
   try {
     const shouldFetchRemoteLinks = !deps.requester || Boolean(deps.remoteLinksRequester);
     const shouldFetchChangelog = !deps.requester || Boolean(deps.changelogRequester);
+    const shouldFetchComments = !deps.requester || Boolean(deps.commentsRequester);
 
-    const [rawIssue, remoteLinks, changelogResult] = await Promise.all([
+    const [rawIssue, remoteLinks, changelogResult, commentsResult] = await Promise.all([
       fetchJiraIssue(issueIdOrKey, {
         requester: deps.requester,
         retry: deps.retry,
@@ -102,9 +106,17 @@ export async function getIssueContextForInvocation(
             .then((res): { histories: JiraChangelogFetchResult['histories']; completeness: 'COMPLETE' | 'INCOMPLETE' | 'UNAVAILABLE' } => res)
             .catch(() => ({ histories: [], completeness: 'UNAVAILABLE' as const }))
         : Promise.resolve({ histories: [], completeness: 'UNAVAILABLE' as const }),
+      shouldFetchComments
+        ? fetchJiraIssueComments(issueIdOrKey, {
+            requester: deps.commentsRequester,
+            retry: deps.retry,
+          })
+            .then((res): { comments: JiraCommentsFetchResult['comments']; completeness: 'COMPLETE' | 'INCOMPLETE' | 'UNAVAILABLE' } => res)
+            .catch(() => ({ comments: [], completeness: 'UNAVAILABLE' as const }))
+        : Promise.resolve({ comments: [], completeness: 'UNAVAILABLE' as const }),
     ]);
 
-    const normalized = normalizeJiraIssue(rawIssue, remoteLinks, changelogResult);
+    const normalized = normalizeJiraIssue(rawIssue, remoteLinks, changelogResult, commentsResult);
 
     const shouldFetchConfluence = !deps.requester || Boolean(deps.confluenceRequester);
     const confluenceRefs = normalized.references
