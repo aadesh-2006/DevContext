@@ -491,3 +491,89 @@ body {
   flex-direction: column;
   gap: 6px;
 }
+
+.issue-header-bar {
+  margin-top: 8px;
+  padding: 6px 8px;
+  border-radius: 4px;
+  background-color: #f4f5f7;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.issue-header-main {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 200px;
+}
+
+.issue-header-summary {
+  font-size: 13px;
+  font-weight: 600;
+  color: #172b4d;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.panel-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  border-bottom: 2px solid #dfe1e6;
+  padding-bottom: 4px;
+}
+
+.panel-tab {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #42526e;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 5px 9px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.panel-tab:hover {
+  background-color: #ebecf0;
+  color: #172b4d;
+}
+
+.panel-tab:focus-visible {
+  outline: 2px solid #4c9aff;
+  outline-offset: 1px;
+}
+
+.panel-tab-active {
+  background-color: #deebff;
+  color: #0052cc;
+  border-color: #b3d4ff;
+}
+
+.secondary-button {
+  appearance: none;
+  border: 1px solid #dfe1e6;
+  background-color: #ffffff;
+  color: #172b4d;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 10px;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.secondary-button:hover:not(:disabled) {
+  background-color: #f4f5f7;
+}
+
+.secondary-button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}

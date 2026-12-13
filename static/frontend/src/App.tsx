@@ -1,22 +1,14 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import type { KeyboardEvent } from 'react';
 import { invoke } from '@forge/bridge';
-import type {
-  AnalyzeChangeImpactResponse,
-  AnalyzeIncidentResponse,
-  ChangeImpactBrief,
-  ConfluencePageResult,
-  CrossSystemReferenceKind,
-  HealthStatusResponse,
-  IncidentTriageBrief,
-  InvestigateIssueResponse,
-  IssueContextResponse,
-  NormalizedJiraIssue,
-  OrganizationalMemoryResult,
-  ProjectInvestigationBrief,
-  ProjectSearchHit,
-  QueryOrganizationalMemoryResponse,
-  SearchProjectContextResponse,
-} from '@shared/types';
+import type { CrossSystemReferenceKind } from '@shared/types';
+import {
+  createPanelController,
+  getNextTabId,
+  PANEL_TABS,
+  type PanelState,
+  type TabId,
+} from './panelController';
 
 function formatReferenceKind(kind: CrossSystemReferenceKind): string {
   switch (kind) {
@@ -33,302 +25,61 @@ function formatReferenceKind(kind: CrossSystemReferenceKind): string {
   }
 }
 
-type HealthState =
-  | { kind: 'loading' }
-  | { kind: 'success'; data: HealthStatusResponse }
-  | { kind: 'error'; message: string };
-
-type IssueState =
-  | { kind: 'loading' }
-  | {
-      kind: 'success';
-      issue: NormalizedJiraIssue;
-      confluencePages: ConfluencePageResult[];
-      retrievedAt: string;
-    }
-  | { kind: 'error'; message: string; code?: string; retryable: boolean };
-
-type ImpactState =
-  | { kind: 'idle' }
-  | { kind: 'loading' }
-  | { kind: 'success'; brief: ChangeImpactBrief }
-  | { kind: 'error'; message: string; code?: string };
-
-type InvestigationState =
-  | { kind: 'loading' }
-  | { kind: 'success'; brief: ProjectInvestigationBrief }
-  | { kind: 'error'; message: string; code?: string };
-
-type SearchState =
-  | { kind: 'idle' }
-  | { kind: 'loading' }
-  | {
-      kind: 'success';
-      query: string;
-      results: ProjectSearchHit[];
-      repositorySnapshotAvailable: boolean;
-      notes: string[];
-    }
-  | { kind: 'error'; message: string; code?: string };
-
-type MemoryState =
-  | { kind: 'idle' }
-  | { kind: 'loading' }
-  | { kind: 'success'; result: OrganizationalMemoryResult }
-  | { kind: 'error'; message: string; code?: string };
-
-type IncidentState =
-  | { kind: 'idle' }
-  | { kind: 'loading' }
-  | { kind: 'success'; brief: IncidentTriageBrief }
-  | { kind: 'error'; message: string; code?: string };
-
-function parseChangedFilesInput(raw: string): string[] {
-  return raw
-    .split(/[\r\n,]+/)
-    .map((entry) => entry.trim())
-    .filter((entry) => entry.length > 0);
-}
-
 export default function App() {
-  const [healthState, setHealthState] = useState<HealthState>({ kind: 'loading' });
-  const [issueState, setIssueState] = useState<IssueState>({ kind: 'loading' });
-  const [changedFilesText, setChangedFilesText] = useState('');
-  const [impactState, setImpactState] = useState<ImpactState>({ kind: 'idle' });
-  const [investigationState, setInvestigationState] = useState<InvestigationState>({
-    kind: 'loading',
-  });
-  const [searchQuery, setSearchQuery] = useState('');
-  const [searchState, setSearchState] = useState<SearchState>({ kind: 'idle' });
-  const [memoryQuestion, setMemoryQuestion] = useState('');
-  const [memoryState, setMemoryState] = useState<MemoryState>({ kind: 'idle' });
-  const [suspectedFilesText, setSuspectedFilesText] = useState('');
-  const [incidentState, setIncidentState] = useState<IncidentState>({ kind: 'idle' });
+  const controllerRef = useRef<ReturnType<typeof createPanelController> | null>(null);
+  if (!controllerRef.current) {
+    controllerRef.current = createPanelController(invoke);
+  }
+  const controller = controllerRef.current;
 
-  const fetchHealthStatus = useCallback(async () => {
-    setHealthState({ kind: 'loading' });
-    try {
-      const response = await invoke<HealthStatusResponse>('getHealthStatus');
-      if (!response || typeof response.status !== 'string') {
-        throw new Error('Received an unexpected response from the Forge backend.');
-      }
-      setHealthState({ kind: 'success', data: response });
-    } catch (err) {
-      const message =
-        err instanceof Error && err.message
-          ? err.message
-          : 'Unable to reach the DevContext Forge backend.';
-      setHealthState({ kind: 'error', message });
-    }
-  }, []);
-
-  const fetchIssueContext = useCallback(async () => {
-    setIssueState({ kind: 'loading' });
-    try {
-      const response = await invoke<IssueContextResponse>('getIssueContext');
-      if (!response || typeof response.ok !== 'boolean') {
-        throw new Error('Received an unexpected issue context response.');
-      }
-      if (!response.ok) {
-        setIssueState({
-          kind: 'error',
-          message: response.error.message,
-          code: response.error.code,
-          retryable: response.error.retryable,
-        });
-        return;
-      }
-      setIssueState({
-        kind: 'success',
-        issue: response.issue,
-        confluencePages: response.confluencePages ?? [],
-        retrievedAt: response.retrievedAt,
-      });
-    } catch (err) {
-      const message =
-        err instanceof Error && err.message
-          ? err.message
-          : 'Unable to retrieve Jira issue context.';
-      setIssueState({ kind: 'error', message, retryable: true });
-    }
-  }, []);
-
-  const fetchInvestigation = useCallback(async () => {
-    setInvestigationState({ kind: 'loading' });
-    try {
-      const response = await invoke<InvestigateIssueResponse>('investigateIssueContext', {});
-      if (!response || typeof response.ok !== 'boolean') {
-        throw new Error('Received an unexpected investigation response.');
-      }
-      if (!response.ok) {
-        setInvestigationState({
-          kind: 'error',
-          code: response.error.code,
-          message: response.error.message,
-        });
-        return;
-      }
-      setInvestigationState({ kind: 'success', brief: response.brief });
-    } catch (err) {
-      const message =
-        err instanceof Error && err.message
-          ? err.message
-          : 'Unable to run project investigation.';
-      setInvestigationState({ kind: 'error', message });
-    }
-  }, []);
+  const [state, setState] = useState<PanelState>(() => controller.getState());
+  const tabRefs = useRef<Partial<Record<TabId, HTMLButtonElement | null>>>({});
 
   useEffect(() => {
-    void fetchHealthStatus();
-    void fetchIssueContext();
-    void fetchInvestigation();
-  }, [fetchHealthStatus, fetchIssueContext, fetchInvestigation]);
+    const unsubscribe = controller.subscribe(setState);
+    controller.mount();
+    return unsubscribe;
+  }, [controller]);
 
-  const handleSearchContext = useCallback(async () => {
-    const trimmed = searchQuery.trim();
-    if (!trimmed) {
-      setSearchState({
-        kind: 'error',
-        code: 'INVALID_CONTEXT',
-        message: 'Enter a keyword to search Jira and Confluence context.',
-      });
-      return;
-    }
-
-    setSearchState({ kind: 'loading' });
-    try {
-      const response = await invoke<SearchProjectContextResponse>('searchProjectContext', {
-        query: trimmed,
-      });
-      if (!response || typeof response.ok !== 'boolean') {
-        throw new Error('Received an unexpected search response.');
-      }
-      if (!response.ok) {
-        setSearchState({
-          kind: 'error',
-          code: response.error.code,
-          message: response.error.message,
-        });
+  const handleTabKeyDown = useCallback(
+    (current: TabId, event: KeyboardEvent<HTMLButtonElement>) => {
+      const next = getNextTabId(current, event.key);
+      if (!next) {
         return;
       }
-      setSearchState({
-        kind: 'success',
-        query: response.query,
-        results: response.results,
-        repositorySnapshotAvailable: response.repositorySnapshotAvailable,
-        notes: response.notes,
-      });
-    } catch (err) {
-      const message =
-        err instanceof Error && err.message
-          ? err.message
-          : 'Unable to search project context.';
-      setSearchState({ kind: 'error', message });
-    }
-  }, [searchQuery]);
+      event.preventDefault();
+      controller.selectTab(next);
+      tabRefs.current[next]?.focus();
+    },
+    [controller]
+  );
 
-  const handleQueryMemory = useCallback(async () => {
-    const trimmed = memoryQuestion.trim();
-    if (!trimmed) {
-      setMemoryState({
-        kind: 'error',
-        code: 'INVALID_CONTEXT',
-        message: 'Enter a question about decisions, rationale, or historical context.',
-      });
-      return;
-    }
+  const {
+    activeTab,
+    healthState,
+    issueState,
+    changedFilesText,
+    impactState,
+    investigationState,
+    searchQuery,
+    searchState,
+    memoryQuestion,
+    memoryState,
+    suspectedFilesText,
+    incidentState,
+  } = state;
 
-    setMemoryState({ kind: 'loading' });
-    try {
-      const response = await invoke<QueryOrganizationalMemoryResponse>(
-        'queryOrganizationalMemory',
-        { question: trimmed }
-      );
-      if (!response || typeof response.ok !== 'boolean') {
-        throw new Error('Received an unexpected organizational memory response.');
-      }
-      if (!response.ok) {
-        setMemoryState({
-          kind: 'error',
-          code: response.error.code,
-          message: response.error.message,
-        });
-        return;
-      }
-      setMemoryState({ kind: 'success', result: response.result });
-    } catch (err) {
-      const message =
-        err instanceof Error && err.message
-          ? err.message
-          : 'Unable to query organizational memory.';
-      setMemoryState({ kind: 'error', message });
-    }
-  }, [memoryQuestion]);
-
-  const handleAnalyzeIncident = useCallback(async () => {
-    const suspectedFiles = parseChangedFilesInput(suspectedFilesText);
-    setIncidentState({ kind: 'loading' });
-    try {
-      const response = await invoke<AnalyzeIncidentResponse>('analyzeIncidentContext', {
-        suspectedFiles,
-      });
-      if (!response || typeof response.ok !== 'boolean') {
-        throw new Error('Received an unexpected incident triage response.');
-      }
-      if (!response.ok) {
-        setIncidentState({
-          kind: 'error',
-          code: response.error.code,
-          message: response.error.message,
-        });
-        return;
-      }
-      setIncidentState({ kind: 'success', brief: response.brief });
-    } catch (err) {
-      const message =
-        err instanceof Error && err.message
-          ? err.message
-          : 'Unable to analyze incident context.';
-      setIncidentState({ kind: 'error', message });
-    }
-  }, [suspectedFilesText]);
-
-  const handleAnalyzeImpact = useCallback(async () => {
-    const changedFiles = parseChangedFilesInput(changedFilesText);
-    if (changedFiles.length === 0) {
-      setImpactState({
-        kind: 'error',
-        code: 'INVALID_CONTEXT',
-        message: 'Enter at least one changed file path (comma or newline separated).',
-      });
-      return;
-    }
-
-    setImpactState({ kind: 'loading' });
-    try {
-      const response = await invoke<AnalyzeChangeImpactResponse>('analyzeChangeImpact', {
-        changedFiles,
-      });
-      if (!response || typeof response.ok !== 'boolean') {
-        throw new Error('Received an unexpected change impact response.');
-      }
-      if (!response.ok) {
-        setImpactState({
-          kind: 'error',
-          code: response.error.code,
-          message: response.error.message,
-        });
-        return;
-      }
-      setImpactState({ kind: 'success', brief: response.brief });
-    } catch (err) {
-      const message =
-        err instanceof Error && err.message
-          ? err.message
-          : 'Unable to run change impact analysis.';
-      setImpactState({ kind: 'error', message });
-    }
-  }, [changedFilesText]);
+  const fetchHealthStatus = () => controller.fetchHealthStatus();
+  const fetchIssueContext = () => controller.fetchIssueContext();
+  const fetchInvestigation = () => controller.fetchInvestigation({ force: true });
+  const handleAnalyzeImpact = () => controller.analyzeImpact();
+  const handleSearchContext = () => controller.searchContext();
+  const handleQueryMemory = () => controller.queryMemory();
+  const handleAnalyzeIncident = () => controller.analyzeIncident();
+  const setChangedFilesText = (value: string) => controller.setChangedFilesText(value);
+  const setSearchQuery = (value: string) => controller.setSearchQuery(value);
+  const setMemoryQuestion = (value: string) => controller.setMemoryQuestion(value);
+  const setSuspectedFilesText = (value: string) => controller.setSuspectedFilesText(value);
 
   return (
     <main className="panel">
@@ -344,16 +95,71 @@ export default function App() {
             </p>
           </div>
         </div>
+        {issueState.kind === 'success' && (
+          <div className="issue-header-bar" aria-label="Active Jira issue">
+            <div className="issue-header-main">
+              <span className="issue-key-badge">{issueState.issue.key}</span>
+              <span
+                className="issue-header-summary"
+                title={issueState.issue.summary || 'Untitled issue'}
+              >
+                {issueState.issue.summary || 'Untitled issue'}
+              </span>
+            </div>
+            <span className="relation-status">{issueState.issue.status.name}</span>
+          </div>
+        )}
       </header>
 
-      <section className="status-card" aria-labelledby="issue-context-heading">
+      <nav className="panel-tabs" role="tablist" aria-label="DevContext modules">
+        {PANEL_TABS.map((tab) => {
+          const isActive = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              ref={(el) => {
+                tabRefs.current[tab.id] = el;
+              }}
+              id={`tab-${tab.id}`}
+              type="button"
+              role="tab"
+              aria-selected={isActive}
+              aria-controls={`tabpanel-${tab.id}`}
+              tabIndex={isActive ? 0 : -1}
+              className={`panel-tab${isActive ? ' panel-tab-active' : ''}`}
+              onClick={() => controller.selectTab(tab.id)}
+              onKeyDown={(e) => handleTabKeyDown(tab.id, e)}
+            >
+              {tab.label}
+            </button>
+          );
+        })}
+      </nav>
+
+      {activeTab === 'context' && (
+      <section
+        id="tabpanel-context"
+        role="tabpanel"
+        aria-labelledby="tab-context"
+        className="status-card"
+      >
         <div className="status-card-header">
           <h2 id="issue-context-heading" className="section-title">
             Jira Issue Context
           </h2>
-          {issueState.kind === 'success' && (
-            <span className="issue-key-badge">{issueState.issue.key}</span>
-          )}
+          <div className="badge-group">
+            {issueState.kind === 'success' && (
+              <span className="issue-key-badge">{issueState.issue.key}</span>
+            )}
+            <button
+              type="button"
+              className="secondary-button"
+              disabled={issueState.kind === 'loading'}
+              onClick={() => void fetchIssueContext()}
+            >
+              {issueState.kind === 'loading' ? 'Loading…' : 'Refresh'}
+            </button>
+          </div>
         </div>
 
         {issueState.kind === 'loading' && (
@@ -543,8 +349,15 @@ export default function App() {
           </div>
         )}
       </section>
+      )}
 
-      <section className="status-card" aria-labelledby="impact-heading">
+      {activeTab === 'impact' && (
+      <section
+        id="tabpanel-impact"
+        role="tabpanel"
+        aria-labelledby="tab-impact"
+        className="status-card"
+      >
         <div className="status-card-header">
           <h2 id="impact-heading" className="section-title">
             Change Impact Intelligence
@@ -683,30 +496,47 @@ export default function App() {
           </div>
         )}
       </section>
+      )}
 
-      <section className="status-card" aria-labelledby="investigation-heading">
+      {activeTab === 'investigation' && (
+      <section
+        id="tabpanel-investigation"
+        role="tabpanel"
+        aria-labelledby="tab-investigation"
+        className="status-card"
+      >
         <div className="status-card-header">
           <h2 id="investigation-heading" className="section-title">
             Project Investigation &amp; Context Search
           </h2>
-          {investigationState.kind === 'success' && (
-            <div className="badge-group">
-              <span
-                className={`status-pill inv-${investigationState.brief.investigationStatus}`}
-              >
-                {investigationState.brief.investigationStatus.replace('_', ' ').toUpperCase()}
-              </span>
-              <span
-                className={`status-pill ${
-                  investigationState.brief.evidenceCompleteness.changelog === 'COMPLETE'
-                    ? 'status-ok'
-                    : 'status-degraded'
-                }`}
-              >
-                CHANGELOG: {investigationState.brief.evidenceCompleteness.changelog}
-              </span>
-            </div>
-          )}
+          <div className="badge-group">
+            {investigationState.kind === 'success' && (
+              <>
+                <span
+                  className={`status-pill inv-${investigationState.brief.investigationStatus}`}
+                >
+                  {investigationState.brief.investigationStatus.replace('_', ' ').toUpperCase()}
+                </span>
+                <span
+                  className={`status-pill ${
+                    investigationState.brief.evidenceCompleteness.changelog === 'COMPLETE'
+                      ? 'status-ok'
+                      : 'status-degraded'
+                  }`}
+                >
+                  CHANGELOG: {investigationState.brief.evidenceCompleteness.changelog}
+                </span>
+              </>
+            )}
+            <button
+              type="button"
+              className="secondary-button"
+              disabled={investigationState.kind === 'loading'}
+              onClick={() => void controller.fetchInvestigation({ force: true })}
+            >
+              {investigationState.kind === 'loading' ? 'Loading…' : 'Refresh'}
+            </button>
+          </div>
         </div>
 
         {investigationState.kind === 'loading' && (
@@ -859,8 +689,15 @@ export default function App() {
           )}
         </div>
       </section>
+      )}
 
-      <section className="status-card" aria-labelledby="memory-heading">
+      {activeTab === 'memory' && (
+      <section
+        id="tabpanel-memory"
+        role="tabpanel"
+        aria-labelledby="tab-memory"
+        className="status-card"
+      >
         <div className="status-card-header">
           <h2 id="memory-heading" className="section-title">
             Organizational Memory
@@ -989,8 +826,15 @@ export default function App() {
           </div>
         )}
       </section>
+      )}
 
-      <section className="status-card" aria-labelledby="incident-heading">
+      {activeTab === 'incident' && (
+      <section
+        id="tabpanel-incident"
+        role="tabpanel"
+        aria-labelledby="tab-incident"
+        className="status-card"
+      >
         <div className="status-card-header">
           <h2 id="incident-heading" className="section-title">
             Incident Intelligence
@@ -1141,8 +985,15 @@ export default function App() {
           </div>
         )}
       </section>
+      )}
 
-      <section className="status-card" aria-labelledby="health-heading">
+      {activeTab === 'health' && (
+      <section
+        id="tabpanel-health"
+        role="tabpanel"
+        aria-labelledby="tab-health"
+        className="status-card"
+      >
         <div className="status-card-header">
           <h2 id="health-heading" className="section-title">
             Application Health &amp; Status
@@ -1196,6 +1047,7 @@ export default function App() {
           </dl>
         )}
       </section>
+      )}
     </main>
   );
 }

@@ -1,6 +1,6 @@
 # System Architecture: DevContext
 
-> **Note:** This document describes the target architecture for DevContext. The Phase 1 Forge application shell, Jira issue panel Custom UI, and health/status resolver have been implemented locally; the remaining integration, knowledge, graph, intelligence, and automation components are planned and not yet implemented.
+> **Note:** This document describes the target architecture for DevContext. Through **Phases 0–7B**, the Forge app shell, Jira & Confluence read-only integrations (`read:jira-work`, `read:page:confluence`), in-memory Engineering Knowledge Engine (Code Dependency Graph v1, `RepositorySnapshot`, Unified Context Index), all four deterministic intelligence modules (Change Impact, Project Investigation, Organizational Memory, Incident Intelligence), and the tabbed Jira issue panel Custom UI are implemented locally. **Deferred / Not Yet Connected:** Bitbucket OAuth integration, a live `RepositorySourceProvider` in `src/index.ts`, Forge Storage persistence, LLM synthesis, Agentic Workflow write-backs, and Phases 8–10 (Rovo, MCP, Teamwork Graph). The earlier Forge `development` deployment (`2.0.0`) predates Milestones 2C–7B.
 
 ---
 

@@ -1,6 +1,6 @@
 # Development Roadmap: DevContext
 
-This roadmap separates the **Hackathon MVP** (focused, end-to-end deliverable) from **Post-MVP & Longer-Term Capabilities** (including future bonus targets). No application implementation phase is marked complete until implemented and verified; **Phase 0: Product Foundation** is complete, and the project is currently in **Phase 1: Forge Application Foundation**.
+This roadmap separates the **Hackathon MVP** (focused, end-to-end deliverable) from **Post-MVP & Longer-Term Capabilities** (including future bonus targets). Phases 0–7A (and Milestone 7B UX consolidation) are implemented locally on `main`; Bitbucket OAuth, live `RepositorySourceProvider` wiring, and Forge Storage persistence are deferred, and the earlier Forge `development` deployment (`2.0.0`) predates Milestones 2C–7B. Phases 8–10 remain future post-MVP targets.
 
 ---
 
@@ -14,45 +14,42 @@ This roadmap separates the **Hackathon MVP** (focused, end-to-end deliverable) f
 - [x] `docs/ROADMAP.md` phased development roadmap
 - [x] `docs/decisions/0001-platform-and-technology-direction.md` platform & technology ADR
 
-### Phase 1: Forge Application Foundation *(Current Phase)*
-- Initialize Atlassian Forge project structure (`manifest.yml`, TypeScript toolchain, React Custom UI bundle).
-- Configure Forge permissions/scopes for Jira, Confluence, and Bitbucket integration.
-- Establish local development, linting, and testing setup.
+### Phase 1: Forge Application Foundation *(Implemented Locally)*
+- [x] Initialize Atlassian Forge project structure (`manifest.yml`, TypeScript toolchain, React Custom UI bundle).
+- [x] Configure Forge permissions/scopes for Jira (`read:jira-work`) and Confluence (`read:page:confluence`); Bitbucket OAuth scopes are deferred.
+- [x] Establish local development, linting, and testing setup.
 
-### Phase 2: Context Integration
-- Implement Atlassian Integration Layer clients for Jira REST API, Confluence REST API, and Bitbucket Cloud API.
-- Implement Context Ingestion & Synchronization (event triggers + manual/scheduled sync) for issues, pages, PRs, commits, and repository files.
-- Implement cross-system entity linking (Jira issue ↔ Bitbucket PR ↔ Confluence page).
+### Phase 2: Context Integration *(Jira & Confluence Implemented; Bitbucket Deferred)*
+- [x] Implement Jira REST API v3 and Confluence REST API v2 clients with bounded retries and error sanitization.
+- [x] Implement on-demand normalization and cross-system reference detection (Jira issue ↔ Confluence page ↔ Bitbucket references).
+- [ ] Bitbucket Cloud OAuth / live repository ingestion and background sync triggers *(deferred)*.
 
-### Phase 3: Engineering Knowledge Engine
-- Build the Unified Context Index in Forge Storage (normalized entities, links, and searchable text chunks).
-- Build **Code Dependency Graph (v1)**: static import/module dependency parser for initial target languages (TypeScript/JavaScript) to compute file- and module-level blast radius.
+### Phase 3: Engineering Knowledge Engine *(Implemented In-Memory; Persistence Deferred)*
+- [x] Build the in-memory Unified Context Index (normalized entities, links, and searchable text chunks) and `RepositorySnapshot` ingestion.
+- [x] Build **Code Dependency Graph (v1)**: static import/module dependency parser for TypeScript/JavaScript to compute file- and module-level blast radius.
+- [ ] Forge Storage persistence for cross-invocation indexing *(deferred)*.
 
-### Phase 4: Change Impact Intelligence (MVP Module 1)
-- Compute downstream dependency blast radius for Bitbucket PRs and commits.
-- Cross-check modified modules against linked Jira requirements and Confluence specs.
-- Render interactive impact briefs in Forge Custom UI (Jira/Bitbucket) with optional user-approved PR/issue comment posting.
+### Phase 4: Change Impact Intelligence *(Milestone 4A Implemented)*
+- [x] Compute downstream dependency blast radius (`analyzeChangeSetImpact`) and correlate modified files with Jira/Confluence docs.
+- [x] Render structured impact briefs in Forge Custom UI (`Impact` tab); requires a live `RepositorySourceProvider` for repository snapshots (currently unconfigured in `src/index.ts`).
 
-### Phase 5: Project Investigation Intelligence (MVP Module 2)
-- Analyze Jira issue transition history, blocker links, and Bitbucket PR review/cycle times for an epic or sprint.
-- Surface evidence-backed delay causes and bottleneck indicators in Forge Custom UI.
-- Support user-approved action proposals (e.g., flagging stalled critical-path items).
+### Phase 5: Project Investigation Intelligence *(Milestone 5A Implemented)*
+- [x] Analyze Jira issue transition history, blocker links, rework cycles, stalled status, and context search (`Investigation` tab).
+- [ ] Bitbucket PR cycle-time metrics and write-back action proposals *(deferred)*.
 
 ---
 
 ## Part B: Post-MVP & Longer-Term Capabilities
 
-> **Note:** Items in Part B are planned future capabilities and bonus targets. Listing them here does not indicate current implementation or hackathon bonus eligibility.
+> **Note:** Phases 6A and 7A deterministic read-only intelligence modules have been implemented locally ahead of schedule; Phases 8–10 remain future post-MVP targets.
 
-### Phase 6: Organizational Memory
-- Deep indexing of Confluence ADRs, design docs, Jira comment threads, and historical PR discussions.
-- Citation-backed "why was this built this way?" Q&A.
-- Contradiction/staleness detection when code changes diverge from documented architecture.
+### Phase 6: Organizational Memory *(Milestone 6A Implemented)*
+- [x] Deterministic Q&A across Jira descriptions, bounded comment threads, and linked Confluence docs with citations and staleness signals (`Memory` tab).
+- [ ] Deep workspace-wide indexing and PR discussion indexing *(deferred)*.
 
-### Phase 7: Incident Intelligence
-- Connect Jira / Jira Service Management incident tickets to recent commits and deployments within the Code Dependency Graph neighborhood.
-- Retrieve relevant Confluence runbooks and historical postmortems.
-- Draft post-incident investigation summaries and follow-up action items.
+### Phase 7: Incident Intelligence *(Milestone 7A & 7B Implemented)*
+- [x] Deterministic incident classification, timeline synthesis, Confluence runbook/postmortem matching, dependency neighborhood analysis, and triage draft (`Incident` tab), plus tabbed UI consolidation (Milestone 7B).
+- [ ] JSM alert/on-call timelines and Bitbucket deployment correlation *(deferred)*.
 
 ### Phase 8: Rovo Agents & MCP Integration *(Future Bonus Target)*
 - Expose DevContext intelligence pipelines as Atlassian Rovo agents/actions.

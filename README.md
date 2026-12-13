@@ -4,7 +4,7 @@
 
 DevContext connects **Jira**, **Confluence**, **Bitbucket**, and **Atlassian Teamwork Graph** to help engineering teams understand requirements, analyze code-change impact, investigate project delays, recover organizational knowledge, investigate incidents, and automate repetitive engineering workflows.
 
-> **Status:** Phase 0 (Product & Architecture Foundation) complete; currently in **Phase 1: Forge Application Foundation** (initial Forge app shell, Jira issue panel Custom UI, and health/status resolver implemented locally; not yet deployed or installed in Jira).
+> **Status:** Phases 0–7A (and Milestone 7B UX consolidation) implemented locally (`main`): Jira & Confluence context integration, Engineering Knowledge Engine, Change Impact Intelligence, Project Investigation & Context Search, Organizational Memory, Incident Intelligence, and the tabbed Jira issue panel Custom UI. Bitbucket OAuth, live `RepositorySourceProvider` wiring, and Forge Storage persistence are deferred; the earlier `development` Forge deployment (`2.0.0`) predates Milestones 2C–7B. Phases 8–10 are post-MVP.
 
 ---
 
@@ -81,37 +81,24 @@ DevContext explicitly separates **organizational context** (modeled via Jira, Co
 
 ---
 
-## Implemented Application Architecture (Phase 1 Shell)
+## Implemented Application Architecture (Through Phase 7B)
 
-The repository currently implements the foundational Atlassian Forge application shell:
+The repository implements a modular TypeScript monolith on Atlassian Forge (`nodejs24.x`, `jira:issuePanel`, `read:jira-work`, `read:page:confluence`):
 
 ```text
 DevContext/
-├── manifest.yml                 # Forge app manifest (nodejs24.x, jira:issuePanel, function, resource)
-├── package.json                 # Root backend, lint, test, and validation scripts
-├── tsconfig.json                # Backend, shared, and test TypeScript configuration
-├── tsconfig.build.json          # Backend production compile configuration
-├── eslint.config.mjs            # ESLint flat config for TypeScript
-├── vitest.config.ts             # Vitest test configuration
-├── shared/
-│   └── types.ts                 # Shared HealthStatusResponse types (backend + frontend)
+├── manifest.yml                 # Forge manifest (jira:issuePanel, nodejs24.x, Jira + Confluence scopes)
+├── shared/types.ts              # Shared backend/frontend contracts
 ├── src/
-│   ├── index.ts                 # Forge resolver entrypoint (exports handler)
-│   ├── config/
-│   │   └── appInfo.ts           # Reads app metadata from package.json
-│   └── resolvers/
-│       └── health.ts            # Pure health/status builder for getHealthStatus
-├── static/
-│   └── frontend/                # React + TypeScript Custom UI (Vite)
-│       ├── package.json
-│       ├── tsconfig.json
-│       ├── vite.config.ts
-│       └── src/
-│           ├── App.tsx          # Jira issue panel UI calling getHealthStatus via @forge/bridge
-│           ├── main.tsx
-│           └── styles.css
-└── tests/
-    └── health.test.ts           # Unit tests for appInfo and health resolver
+│   ├── index.ts                 # Forge resolver entrypoint (health, context, 4 intelligence modules)
+│   ├── integrations/            # Bounded HTTP client, Jira REST v3 & Confluence REST v2 adapters
+│   ├── normalization/           # ADF text extraction, Jira/Confluence normalizers, reference extractor
+│   ├── knowledge/               # Code Dependency Graph, RepositorySnapshot, Change Impact, Context Index
+│   ├── intelligence/            # Deterministic Change Impact, Project Investigation, Org Memory, Incident
+│   ├── services/                # Invocation orchestration & input validation (trusted req.context)
+│   └── resolvers/               # Thin Forge resolver handlers
+├── static/frontend/src/         # React + TypeScript Custom UI (tabbed panel + panelController)
+└── tests/                       # Vitest unit & integration test suites
 ```
 
 ---
@@ -160,12 +147,15 @@ Before deploying or tunneling to an Atlassian Cloud site for the first time:
 
 ## Development Status
 
-- **Completed**:
-  - Phase 0 — Product & Architecture Foundation (`README.md`, `docs/PRODUCT.md`, `docs/ARCHITECTURE.md`, `docs/ROADMAP.md`, and `docs/decisions/0001-platform-and-technology-direction.md`).
-- **In Progress (Phase 1 — Forge Application Foundation)**:
-  - Implemented locally: `manifest.yml` (`jira:issuePanel`, `nodejs24.x`), TypeScript backend with `@forge/resolver` (`getHealthStatus`), React + TypeScript Custom UI with `@forge/bridge`, shared types, ESLint, and Vitest unit tests.
-  - Pending external setup: `forge login`, `forge register` (app ID registration), `forge deploy`, and `forge install` on a Jira Cloud development site.
-- **Not Yet Implemented**: Jira/Confluence/Bitbucket API connectors, ingestion/sync pipelines, engineering knowledge index, code dependency graph, intelligence modules (Change Impact, Project Investigation, Organizational Memory, Incident Intelligence), and workflow automation.
+- **Implemented Locally (Phases 0–7B)**:
+  - **Phase 0–1**: Product/architecture docs and registered Forge app (`143ede36-51c8-4f82-885e-4880f9cb7cd6`, `nodejs24.x`).
+  - **Phase 2**: Jira issue/changelog/comments/remote-links integration (`read:jira-work`), Confluence page integration (`read:page:confluence`), ADF extraction, and cross-system reference detection. *(Bitbucket OAuth is deferred.)*
+  - **Phase 3**: Static TS/JS Code Dependency Graph, `RepositorySnapshot` ingestion/filtering, Change-Set Impact, and in-memory Unified Engineering Context Index with deterministic search. *(Forge Storage persistence is deferred.)*
+  - **Phases 4–7B**: Deterministic Change Impact Intelligence, Project Investigation & Context Search, Organizational Memory, Incident Intelligence, and the tabbed Jira issue panel Custom UI.
+- **Current Demo / Deployment Limitations**:
+  - No live `RepositorySourceProvider` is wired in `src/index.ts` (repository-backed impact/neighborhood analysis reports snapshot unavailability honestly unless a provider is supplied).
+  - The earlier Forge `development` deployment (`2.0.0`) predates Milestones 2C–7B and is not installed on a Jira Cloud site yet.
+  - Phases 8–10 (Rovo Agents & MCP, Atlassian Teamwork Graph, Marketplace readiness) are future post-MVP targets.
 
 ---
 
