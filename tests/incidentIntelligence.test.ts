@@ -352,7 +352,79 @@ describe('handleAnalyzeIncidentContext resolver', () => {
     );
     expect(validRes.ok).toBe(true);
     if (validRes.ok) {
+      expect(validRes.brief.snapshotSource).toBe('unavailable');
       expect(validRes.brief.neighborhoodImpact.suspectedFiles).toEqual(['src/auth.ts']);
+    }
+  });
+
+  it('supports opt-in sample repository mode for incidents with disclaimer and live-provider precedence', async () => {
+    const requester = vi.fn().mockResolvedValue(
+      makeJsonResponse(200, {
+        id: '10099',
+        key: 'INC-99',
+        fields: {
+          summary: 'Outage',
+          status: { name: 'In Progress' },
+          issuetype: { name: 'Incident' },
+          project: { id: 'p-1', key: 'INC', name: 'Incidents' },
+        },
+      })
+    );
+    const context = { extension: { issue: { key: 'INC-99' } } };
+
+    // Rejects invalid non-boolean useSampleRepository
+    const badRes = await handleAnalyzeIncidentContext(
+      {
+        context,
+        payload: { suspectedFiles: ['src/auth/session.ts'], useSampleRepository: 1 },
+      },
+      { requester }
+    );
+    expect(badRes.ok).toBe(false);
+
+    // Sample mode enabled
+    const sampleRes = await handleAnalyzeIncidentContext(
+      {
+        context,
+        payload: { suspectedFiles: ['src/auth/session.ts'], useSampleRepository: true },
+      },
+      { requester }
+    );
+    expect(sampleRes.ok).toBe(true);
+    if (sampleRes.ok) {
+      expect(sampleRes.brief.snapshotSource).toBe('sample_demo');
+      expect(sampleRes.brief.neighborhoodImpact.available).toBe(true);
+      expect(sampleRes.brief.neighborhoodImpact.directDependents).toEqual([
+        'src/api/authMiddleware.ts',
+        'src/workers/sessionCleanup.ts',
+      ]);
+      expect(sampleRes.brief.unavailableCapabilities[0]).toContain('Sample repository snapshot');
+      expect(sampleRes.brief.postIncidentDraft).toContain('Sample repository snapshot');
+    }
+
+    // Live provider takes precedence over sample toggle
+    const liveProvider = createInMemoryRepositoryProvider([
+      {
+        repositoryId: 'INC',
+        ref: 'main',
+        complete: true,
+        files: [
+          { path: 'src/auth/session.ts', content: 'export const x = 1;' },
+          { path: 'src/liveIncidentEdge.ts', content: `import './auth/session';` },
+        ],
+      },
+    ]);
+    const liveRes = await handleAnalyzeIncidentContext(
+      {
+        context,
+        payload: { suspectedFiles: ['src/auth/session.ts'], useSampleRepository: true },
+      },
+      { requester, repositoryProvider: liveProvider }
+    );
+    expect(liveRes.ok).toBe(true);
+    if (liveRes.ok) {
+      expect(liveRes.brief.snapshotSource).toBe('live_provider');
+      expect(liveRes.brief.neighborhoodImpact.affectedFiles).toEqual(['src/liveIncidentEdge.ts']);
     }
   });
 });

@@ -633,3 +633,18 @@ body {
   background-color: #ebecf0;
   color: #172b4d;
 }
+
+.demo-toggle-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: #172b4d;
+  cursor: pointer;
+}
+
+.demo-toggle-note {
+  margin: 0;
+  font-size: 11px;
+  color: #5e6c84;
+}

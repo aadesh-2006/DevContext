@@ -1,10 +1,18 @@
 import type {
   AnalyzeChangeImpactRequest,
   AnalyzeChangeImpactResponse,
+  SnapshotProvenance,
 } from '../../shared/types';
 import { generateChangeImpactBrief } from '../intelligence/changeImpact';
 import { normalizeRepoPath } from '../knowledge/codeGraph';
-import type { RepositorySnapshot, RepositorySourceProvider } from '../knowledge/repository';
+import {
+  getSampleRepositoryProvider,
+  SAMPLE_REPOSITORY_ID,
+  SAMPLE_REPOSITORY_REF,
+  SAMPLE_SNAPSHOT_DISCLAIMER,
+  type RepositorySnapshot,
+  type RepositorySourceProvider,
+} from '../knowledge/repository';
 import {
   getIssueContextForInvocation,
   IssueContextServiceDeps,
@@ -18,6 +26,7 @@ function parseChangedFilesPayload(payload: unknown): {
   changedFiles: string[];
   repositoryId?: string;
   ref?: string;
+  useSampleRepository: boolean;
 } | null {
   if (!payload || typeof payload !== 'object') {
     return null;
@@ -25,6 +34,13 @@ function parseChangedFilesPayload(payload: unknown): {
 
   const raw = payload as Partial<AnalyzeChangeImpactRequest>;
   if (!Array.isArray(raw.changedFiles)) {
+    return null;
+  }
+
+  if (
+    raw.useSampleRepository !== undefined &&
+    typeof raw.useSampleRepository !== 'boolean'
+  ) {
     return null;
   }
 
@@ -53,7 +69,12 @@ function parseChangedFilesPayload(payload: unknown): {
   const ref =
     typeof raw.ref === 'string' && raw.ref.trim() ? raw.ref.trim() : undefined;
 
-  return { changedFiles: normalizedFiles, repositoryId, ref };
+  return {
+    changedFiles: normalizedFiles,
+    repositoryId,
+    ref,
+    useSampleRepository: raw.useSampleRepository === true,
+  };
 }
 
 /**
@@ -84,6 +105,7 @@ export async function analyzeChangeImpactForInvocation(
 
   let snapshot: RepositorySnapshot | null = null;
   let snapshotUnavailableReason: string | undefined;
+  let snapshotSource: SnapshotProvenance = 'unavailable';
 
   if (deps.repositoryProvider) {
     const firstBitbucketRepo = issueContext.issue.references.find(
@@ -98,11 +120,19 @@ export async function analyzeChangeImpactForInvocation(
         repositoryId: parsedPayload.repositoryId ?? derivedRepoId,
         ref: parsedPayload.ref ?? 'main',
       });
+      snapshotSource = 'live_provider';
     } catch {
       snapshot = null;
+      snapshotSource = 'unavailable';
       snapshotUnavailableReason =
         'Repository snapshot could not be retrieved from the configured provider.';
     }
+  } else if (parsedPayload.useSampleRepository) {
+    snapshot = await getSampleRepositoryProvider().fetchSnapshot({
+      repositoryId: SAMPLE_REPOSITORY_ID,
+      ref: SAMPLE_REPOSITORY_REF,
+    });
+    snapshotSource = 'sample_demo';
   }
 
   const brief = generateChangeImpactBrief({
@@ -113,6 +143,14 @@ export async function analyzeChangeImpactForInvocation(
     snapshotUnavailableReason,
     now: deps.now,
   });
+
+  brief.snapshotSource = snapshotSource;
+  if (snapshotSource === 'sample_demo') {
+    brief.insufficientEvidence.notes = [
+      SAMPLE_SNAPSHOT_DISCLAIMER,
+      ...brief.insufficientEvidence.notes,
+    ];
+  }
 
   return {
     ok: true,

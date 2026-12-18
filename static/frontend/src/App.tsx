@@ -60,6 +60,7 @@ export default function App() {
     healthState,
     issueState,
     changedFilesText,
+    useSampleRepoForImpact,
     impactState,
     investigationState,
     searchQuery,
@@ -67,6 +68,7 @@ export default function App() {
     memoryQuestion,
     memoryState,
     suspectedFilesText,
+    useSampleRepoForIncident,
     incidentState,
   } = state;
 
@@ -78,9 +80,13 @@ export default function App() {
   const handleQueryMemory = () => controller.queryMemory();
   const handleAnalyzeIncident = () => controller.analyzeIncident();
   const setChangedFilesText = (value: string) => controller.setChangedFilesText(value);
+  const setUseSampleRepoForImpact = (value: boolean) =>
+    controller.setUseSampleRepoForImpact(value);
   const setSearchQuery = (value: string) => controller.setSearchQuery(value);
   const setMemoryQuestion = (value: string) => controller.setMemoryQuestion(value);
   const setSuspectedFilesText = (value: string) => controller.setSuspectedFilesText(value);
+  const setUseSampleRepoForIncident = (value: boolean) =>
+    controller.setUseSampleRepoForIncident(value);
 
   return (
     <main className="panel">
@@ -374,16 +380,20 @@ export default function App() {
               )}
               <span
                 className={`status-pill ${
-                  impactState.brief.insufficientEvidence.snapshotComplete
-                    ? 'status-ok'
-                    : 'status-degraded'
+                  impactState.brief.snapshotSource === 'sample_demo'
+                    ? 'status-degraded'
+                    : impactState.brief.insufficientEvidence.snapshotComplete
+                      ? 'status-ok'
+                      : 'status-degraded'
                 }`}
               >
                 {!impactState.brief.insufficientEvidence.snapshotAvailable
                   ? 'NO SNAPSHOT'
-                  : impactState.brief.insufficientEvidence.snapshotComplete
-                    ? 'COMPLETE SNAPSHOT'
-                    : 'PARTIAL SNAPSHOT'}
+                  : impactState.brief.snapshotSource === 'sample_demo'
+                    ? 'SAMPLE SNAPSHOT (DEMO)'
+                    : impactState.brief.insufficientEvidence.snapshotComplete
+                      ? 'COMPLETE SNAPSHOT'
+                      : 'PARTIAL SNAPSHOT'}
               </span>
             </div>
           )}
@@ -401,6 +411,18 @@ export default function App() {
             value={changedFilesText}
             onChange={(e) => setChangedFilesText(e.target.value)}
           />
+          <label className="demo-toggle-row">
+            <input
+              type="checkbox"
+              checked={useSampleRepoForImpact}
+              onChange={(e) => setUseSampleRepoForImpact(e.target.checked)}
+            />
+            <span>Use built-in sample TypeScript repository (demo mode)</span>
+          </label>
+          <p className="demo-toggle-note">
+            Synthetic demonstration data only (e.g. <code>src/auth/session.ts</code>) — does not
+            inspect your actual repository.
+          </p>
           <div className="impact-actions">
             <button
               type="button"
@@ -855,14 +877,18 @@ export default function App() {
               </span>
               <span
                 className={`status-pill ${
-                  incidentState.brief.evidenceCompleteness.repositorySnapshotAvailable
-                    ? 'status-ok'
-                    : 'status-degraded'
+                  incidentState.brief.snapshotSource === 'sample_demo'
+                    ? 'status-degraded'
+                    : incidentState.brief.evidenceCompleteness.repositorySnapshotAvailable
+                      ? 'status-ok'
+                      : 'status-degraded'
                 }`}
               >
-                {incidentState.brief.evidenceCompleteness.repositorySnapshotAvailable
-                  ? 'SNAPSHOT READY'
-                  : 'NO SNAPSHOT'}
+                {!incidentState.brief.evidenceCompleteness.repositorySnapshotAvailable
+                  ? 'NO SNAPSHOT'
+                  : incidentState.brief.snapshotSource === 'sample_demo'
+                    ? 'SAMPLE SNAPSHOT (DEMO)'
+                    : 'SNAPSHOT READY'}
               </span>
             </div>
           )}
@@ -880,6 +906,18 @@ export default function App() {
             value={suspectedFilesText}
             onChange={(e) => setSuspectedFilesText(e.target.value)}
           />
+          <label className="demo-toggle-row">
+            <input
+              type="checkbox"
+              checked={useSampleRepoForIncident}
+              onChange={(e) => setUseSampleRepoForIncident(e.target.checked)}
+            />
+            <span>Use built-in sample TypeScript repository (demo mode)</span>
+          </label>
+          <p className="demo-toggle-note">
+            Synthetic demonstration data only (e.g. <code>src/auth/session.ts</code>) — does not
+            inspect your actual repository.
+          </p>
           <div className="impact-actions">
             <button
               type="button"

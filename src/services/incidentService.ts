@@ -1,10 +1,18 @@
 import type {
   AnalyzeIncidentRequest,
   AnalyzeIncidentResponse,
+  SnapshotProvenance,
 } from '../../shared/types';
 import { generateIncidentTriageBrief } from '../intelligence/incidentIntelligence';
 import { normalizeRepoPath } from '../knowledge/codeGraph';
-import type { RepositorySnapshot, RepositorySourceProvider } from '../knowledge/repository';
+import {
+  getSampleRepositoryProvider,
+  SAMPLE_REPOSITORY_ID,
+  SAMPLE_REPOSITORY_REF,
+  SAMPLE_SNAPSHOT_DISCLAIMER,
+  type RepositorySnapshot,
+  type RepositorySourceProvider,
+} from '../knowledge/repository';
 import {
   getIssueContextForInvocation,
   IssueContextServiceDeps,
@@ -29,9 +37,10 @@ function parseIncidentPayload(payload: unknown): {
   suspectedFiles: string[];
   repositoryId?: string;
   ref?: string;
+  useSampleRepository: boolean;
 } | null {
   if (payload === undefined || payload === null) {
-    return { suspectedFiles: [] };
+    return { suspectedFiles: [], useSampleRepository: false };
   }
 
   if (typeof payload !== 'object' || Array.isArray(payload)) {
@@ -39,6 +48,13 @@ function parseIncidentPayload(payload: unknown): {
   }
 
   const raw = payload as Partial<AnalyzeIncidentRequest>;
+  if (
+    raw.useSampleRepository !== undefined &&
+    typeof raw.useSampleRepository !== 'boolean'
+  ) {
+    return null;
+  }
+
   const suspectedFiles: string[] = [];
 
   if (raw.suspectedFiles !== undefined) {
@@ -91,7 +107,12 @@ function parseIncidentPayload(payload: unknown): {
   const ref =
     typeof raw.ref === 'string' && raw.ref.trim() ? raw.ref.trim() : undefined;
 
-  return { suspectedFiles, repositoryId, ref };
+  return {
+    suspectedFiles,
+    repositoryId,
+    ref,
+    useSampleRepository: raw.useSampleRepository === true,
+  };
 }
 
 /**
@@ -122,6 +143,7 @@ export async function analyzeIncidentForInvocation(
 
   let snapshot: RepositorySnapshot | null = null;
   let snapshotUnavailableReason: string | undefined;
+  let snapshotSource: SnapshotProvenance = 'unavailable';
 
   if (deps.repositoryProvider && parsed.suspectedFiles.length > 0) {
     const firstBitbucketRef = issueContext.issue.references.find(
@@ -136,11 +158,19 @@ export async function analyzeIncidentForInvocation(
         repositoryId: parsed.repositoryId ?? derivedRepoId,
         ref: parsed.ref ?? 'main',
       });
+      snapshotSource = 'live_provider';
     } catch {
       snapshot = null;
+      snapshotSource = 'unavailable';
       snapshotUnavailableReason =
         'Repository snapshot could not be retrieved from the configured provider.';
     }
+  } else if (parsed.useSampleRepository && parsed.suspectedFiles.length > 0) {
+    snapshot = await getSampleRepositoryProvider().fetchSnapshot({
+      repositoryId: SAMPLE_REPOSITORY_ID,
+      ref: SAMPLE_REPOSITORY_REF,
+    });
+    snapshotSource = 'sample_demo';
   }
 
   const brief = generateIncidentTriageBrief({
@@ -151,6 +181,15 @@ export async function analyzeIncidentForInvocation(
     snapshotUnavailableReason,
     now: deps.now,
   });
+
+  brief.snapshotSource = snapshotSource;
+  if (snapshotSource === 'sample_demo') {
+    brief.unavailableCapabilities = [
+      SAMPLE_SNAPSHOT_DISCLAIMER,
+      ...brief.unavailableCapabilities,
+    ];
+    brief.postIncidentDraft = `${brief.postIncidentDraft}\n\n- *Disclaimer: ${SAMPLE_SNAPSHOT_DISCLAIMER}*`;
+  }
 
   return {
     ok: true,

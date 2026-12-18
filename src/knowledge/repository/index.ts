@@ -1,4 +1,11 @@
 export { createInMemoryRepositoryProvider } from './inMemoryProvider';
+export {
+  createSampleRepositoryProvider,
+  getSampleRepositoryProvider,
+  SAMPLE_REPOSITORY_ID,
+  SAMPLE_REPOSITORY_REF,
+  SAMPLE_SNAPSHOT_DISCLAIMER,
+} from './sampleRepositoryProvider';
 export { buildGraphFromSnapshot } from './snapshotGraph';
 export {
   DEFAULT_IGNORED_DIRS,

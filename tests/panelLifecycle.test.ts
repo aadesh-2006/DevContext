@@ -234,4 +234,49 @@ describe('panelController lifecycle', () => {
     expect(getNextTabId('context', 'End')).toBe('health');
     expect(getNextTabId('context', 'Enter')).toBeNull();
   });
+
+  it('keeps sample repository toggles disabled by default, passes them when enabled, and resets on issue change', async () => {
+    let currentIssue = 'DEV-1';
+    const invoke = vi.fn(async (fn: string): Promise<unknown> => {
+      if (fn === 'getHealthStatus') {
+        return makeHealthResponse();
+      }
+      if (fn === 'getIssueContext') {
+        return {
+          ok: true,
+          issue: makeIssue(currentIssue),
+          confluencePages: [],
+          retrievedAt: '2026-12-14T00:00:00.000Z',
+        } satisfies IssueContextResponse;
+      }
+      return { ok: false, error: { code: 'INVALID_CONTEXT', retryable: false, message: 'mock' } };
+    });
+
+    const controller = createPanelController(invoke as never);
+    await controller.fetchIssueContext();
+
+    expect(controller.getState().useSampleRepoForImpact).toBe(false);
+    expect(controller.getState().useSampleRepoForIncident).toBe(false);
+
+    controller.setChangedFilesText('src/auth/session.ts');
+    controller.setUseSampleRepoForImpact(true);
+    controller.setUseSampleRepoForIncident(true);
+    await controller.analyzeImpact();
+    await controller.analyzeIncident();
+
+    expect(invoke).toHaveBeenCalledWith('analyzeChangeImpact', {
+      changedFiles: ['src/auth/session.ts'],
+      useSampleRepository: true,
+    });
+    expect(invoke).toHaveBeenCalledWith('analyzeIncidentContext', {
+      suspectedFiles: [],
+      useSampleRepository: true,
+    });
+
+    currentIssue = 'DEV-2';
+    await controller.fetchIssueContext();
+
+    expect(controller.getState().useSampleRepoForImpact).toBe(false);
+    expect(controller.getState().useSampleRepoForIncident).toBe(false);
+  });
 });

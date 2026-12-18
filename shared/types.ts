@@ -161,10 +161,13 @@ export type IssueContextResponse =
       error: IssueContextError;
     };
 
+export type SnapshotProvenance = 'live_provider' | 'sample_demo' | 'unavailable';
+
 export interface AnalyzeChangeImpactRequest {
   changedFiles: string[];
   repositoryId?: string;
   ref?: string;
+  useSampleRepository?: boolean;
 }
 
 export type BriefRiskLevel = 'low' | 'medium' | 'high';
@@ -184,6 +187,7 @@ export interface PossibleDocMatch {
 export interface ChangeImpactBrief {
   issueKey: string;
   generatedAt: string;
+  snapshotSource?: SnapshotProvenance;
   changedFiles: string[];
   confirmedImpact: {
     available: boolean;
@@ -414,6 +418,7 @@ export interface IncidentNeighborhoodImpact {
 export interface IncidentTriageBrief {
   issueKey: string;
   generatedAt: string;
+  snapshotSource?: SnapshotProvenance;
   classification: {
     kind: IncidentClassificationKind;
     isIncidentLike: boolean;
@@ -440,6 +445,7 @@ export interface AnalyzeIncidentRequest {
   suspectedFiles?: string[];
   repositoryId?: string;
   ref?: string;
+  useSampleRepository?: boolean;
 }
 
 export type AnalyzeIncidentResponse =

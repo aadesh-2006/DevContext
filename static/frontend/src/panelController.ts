@@ -90,6 +90,7 @@ export interface PanelState {
   healthState: HealthState;
   issueState: IssueState;
   changedFilesText: string;
+  useSampleRepoForImpact: boolean;
   impactState: ImpactState;
   investigationState: InvestigationState;
   searchQuery: string;
@@ -97,6 +98,7 @@ export interface PanelState {
   memoryQuestion: string;
   memoryState: MemoryState;
   suspectedFilesText: string;
+  useSampleRepoForIncident: boolean;
   incidentState: IncidentState;
 }
 
@@ -143,6 +145,7 @@ export function createInitialPanelState(): PanelState {
     healthState: { kind: 'loading' },
     issueState: { kind: 'loading' },
     changedFilesText: '',
+    useSampleRepoForImpact: false,
     impactState: { kind: 'idle' },
     investigationState: { kind: 'idle' },
     searchQuery: '',
@@ -150,6 +153,7 @@ export function createInitialPanelState(): PanelState {
     memoryQuestion: '',
     memoryState: { kind: 'idle' },
     suspectedFilesText: '',
+    useSampleRepoForIncident: false,
     incidentState: { kind: 'idle' },
   };
 }
@@ -277,6 +281,7 @@ export function createPanelController(invokeFn: BridgeInvoker) {
             retrievedAt: response.retrievedAt,
           },
           changedFilesText: '',
+          useSampleRepoForImpact: false,
           impactState: { kind: 'idle' },
           investigationState: { kind: 'idle' },
           searchQuery: '',
@@ -284,6 +289,7 @@ export function createPanelController(invokeFn: BridgeInvoker) {
           memoryQuestion: '',
           memoryState: { kind: 'idle' },
           suspectedFilesText: '',
+          useSampleRepoForIncident: false,
           incidentState: { kind: 'idle' },
         });
       } else {
@@ -500,6 +506,7 @@ export function createPanelController(invokeFn: BridgeInvoker) {
     try {
       const response = await invokeFn<AnalyzeIncidentResponse>('analyzeIncidentContext', {
         suspectedFiles,
+        useSampleRepository: state.useSampleRepoForIncident,
       });
       if (reqId !== requestSeq.incident || epoch !== state.issueEpoch) {
         return;
@@ -558,6 +565,7 @@ export function createPanelController(invokeFn: BridgeInvoker) {
     try {
       const response = await invokeFn<AnalyzeChangeImpactResponse>('analyzeChangeImpact', {
         changedFiles,
+        useSampleRepository: state.useSampleRepoForImpact,
       });
       if (reqId !== requestSeq.impact || epoch !== state.issueEpoch) {
         return;
@@ -617,8 +625,12 @@ export function createPanelController(invokeFn: BridgeInvoker) {
     analyzeIncident,
     analyzeImpact,
     setChangedFilesText: (changedFilesText: string) => emit({ changedFilesText }),
+    setUseSampleRepoForImpact: (useSampleRepoForImpact: boolean) =>
+      emit({ useSampleRepoForImpact }),
     setSearchQuery: (searchQuery: string) => emit({ searchQuery }),
     setMemoryQuestion: (memoryQuestion: string) => emit({ memoryQuestion }),
     setSuspectedFilesText: (suspectedFilesText: string) => emit({ suspectedFilesText }),
+    setUseSampleRepoForIncident: (useSampleRepoForIncident: boolean) =>
+      emit({ useSampleRepoForIncident }),
   };
 }

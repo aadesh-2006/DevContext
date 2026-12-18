@@ -4,6 +4,9 @@ import {
   createInMemoryRepositoryProvider,
   extractPathAliasesFromTsConfig,
   filterRepositorySourceFiles,
+  getSampleRepositoryProvider,
+  SAMPLE_REPOSITORY_ID,
+  SAMPLE_REPOSITORY_REF,
 } from '../src/knowledge/repository';
 
 describe('filterRepositorySourceFiles', () => {
@@ -162,5 +165,30 @@ describe('createInMemoryRepositoryProvider & buildGraphFromSnapshot', () => {
 
     expect(result.snapshotComplete).toBe(false);
     expect(result.truncationReasons).toEqual(['max_files', 'provider_rate_limit']);
+  });
+
+  it('provides a bounded, isolated sample repository snapshot that does not leak mutations', async () => {
+    const provider = getSampleRepositoryProvider();
+    const first = await provider.fetchSnapshot({
+      repositoryId: SAMPLE_REPOSITORY_ID,
+      ref: SAMPLE_REPOSITORY_REF,
+    });
+
+    const totalBytes = first.files.reduce((sum, f) => sum + f.content.length, 0);
+    expect(first.repositoryId).toBe('devcontext-sample');
+    expect(first.ref).toBe('main');
+    expect(first.complete).toBe(true);
+    expect(totalBytes).toBeLessThan(10_000);
+
+    // Mutate fetched snapshot and verify subsequent fetch is unaffected
+    first.files[0].content = 'MUTATED';
+    first.files.push({ path: 'src/hacked.ts', content: '' });
+
+    const second = await provider.fetchSnapshot({
+      repositoryId: SAMPLE_REPOSITORY_ID,
+      ref: SAMPLE_REPOSITORY_REF,
+    });
+    expect(second.files.some((f) => f.path === 'src/hacked.ts')).toBe(false);
+    expect(second.files[0].content).not.toBe('MUTATED');
   });
 });

@@ -275,4 +275,93 @@ describe('handleAnalyzeChangeImpact', () => {
       expect(res.brief.insufficientEvidence.notes[0]).not.toContain('internal secret error');
     }
   });
+
+  it('supports opt-in sample repository mode while preserving NO SNAPSHOT by default and live-provider precedence', async () => {
+    const requester = vi.fn().mockResolvedValue(
+      makeJsonResponse(200, {
+        id: '10042',
+        key: 'DEV-42',
+        fields: {
+          summary: 'Auth update',
+          status: { name: 'In Progress' },
+          issuetype: { name: 'Story' },
+          project: { id: 'p-1', key: 'DEV', name: 'DevContext' },
+        },
+      })
+    );
+
+    // Invalid non-boolean toggle is rejected
+    const badRes = await handleAnalyzeChangeImpact(
+      {
+        context: { extension: { issue: { key: 'DEV-42' } } },
+        payload: { changedFiles: ['src/auth/session.ts'], useSampleRepository: 'yes' },
+      },
+      { requester }
+    );
+    expect(badRes.ok).toBe(false);
+
+    // Disabled by default -> unavailable
+    const defaultRes = await handleAnalyzeChangeImpact(
+      {
+        context: { extension: { issue: { key: 'DEV-42' } } },
+        payload: { changedFiles: ['src/auth/session.ts'] },
+      },
+      { requester }
+    );
+    expect(defaultRes.ok).toBe(true);
+    if (defaultRes.ok) {
+      expect(defaultRes.brief.snapshotSource).toBe('unavailable');
+      expect(defaultRes.brief.insufficientEvidence.snapshotAvailable).toBe(false);
+    }
+
+    // Opt-in sample mode -> sample_demo with real dependents and disclaimer
+    const sampleRes = await handleAnalyzeChangeImpact(
+      {
+        context: { extension: { issue: { key: 'DEV-42' } } },
+        payload: { changedFiles: ['src/auth/session.ts'], useSampleRepository: true },
+      },
+      { requester }
+    );
+    expect(sampleRes.ok).toBe(true);
+    if (sampleRes.ok) {
+      expect(sampleRes.brief.snapshotSource).toBe('sample_demo');
+      expect(sampleRes.brief.confirmedImpact.available).toBe(true);
+      expect(sampleRes.brief.confirmedImpact.directDependents).toEqual([
+        'src/api/authMiddleware.ts',
+        'src/workers/sessionCleanup.ts',
+      ]);
+      expect(sampleRes.brief.confirmedImpact.transitiveDependents).toEqual([
+        'src/api/authMiddleware.ts',
+        'src/api/routes.ts',
+        'src/billing/checkout.ts',
+        'src/workers/sessionCleanup.ts',
+      ]);
+      expect(sampleRes.brief.insufficientEvidence.notes[0]).toContain('Sample repository snapshot');
+    }
+
+    // Live provider always takes precedence over useSampleRepository: true
+    const liveProvider = createInMemoryRepositoryProvider([
+      {
+        repositoryId: 'DEV',
+        ref: 'main',
+        complete: true,
+        files: [
+          { path: 'src/auth/session.ts', content: 'export const s = 1;' },
+          { path: 'src/liveOnly.ts', content: `import './auth/session';` },
+        ],
+      },
+    ]);
+    const liveRes = await handleAnalyzeChangeImpact(
+      {
+        context: { extension: { issue: { key: 'DEV-42' } } },
+        payload: { changedFiles: ['src/auth/session.ts'], useSampleRepository: true },
+      },
+      { requester, repositoryProvider: liveProvider }
+    );
+    expect(liveRes.ok).toBe(true);
+    if (liveRes.ok) {
+      expect(liveRes.brief.snapshotSource).toBe('live_provider');
+      expect(liveRes.brief.confirmedImpact.affectedFiles).toEqual(['src/liveOnly.ts']);
+    }
+  });
 });
