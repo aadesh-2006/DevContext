@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import type {
   HealthStatusResponse,
@@ -278,5 +280,14 @@ describe('panelController lifecycle', () => {
 
     expect(controller.getState().useSampleRepoForImpact).toBe(false);
     expect(controller.getState().useSampleRepoForIncident).toBe(false);
+  });
+
+  it('prevents issue-key badge wrapping in narrow panels via CSS', () => {
+    const cssPath = path.resolve(__dirname, '../static/frontend/src/styles.css');
+    const css = fs.readFileSync(cssPath, 'utf8');
+    const badgeBlock = css.match(/\.issue-key-badge\s*\{[^}]*\}/);
+    expect(badgeBlock).not.toBeNull();
+    expect(badgeBlock![0]).toContain('white-space: nowrap;');
+    expect(badgeBlock![0]).toContain('flex-shrink: 0;');
   });
 });

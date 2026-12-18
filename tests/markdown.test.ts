@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MarkdownPreview } from '../static/frontend/src/MarkdownPreview';
@@ -98,5 +98,19 @@ describe('MarkdownPreview component rendering', () => {
     expect(html).toContain('&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;');
     expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;');
     expect(html).toContain('<strong>auth</strong>');
+  });
+
+  it('renders lists and inline tokens without React key warnings', () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      renderToStaticMarkup(
+        createElement(MarkdownPreview, {
+          content: '# Summary\n- **Item 1:** `code`\n- *Item 2*',
+        })
+      );
+      expect(errorSpy).not.toHaveBeenCalled();
+    } finally {
+      errorSpy.mockRestore();
+    }
   });
 });
