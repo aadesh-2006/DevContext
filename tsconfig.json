@@ -13,7 +13,13 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true,
     "rootDir": ".",
-    "outDir": "dist"
+    "outDir": "dist",
+    "jsx": "react-jsx",
+    "paths": {
+      "react": ["./static/frontend/node_modules/@types/react"],
+      "react/jsx-runtime": ["./static/frontend/node_modules/@types/react/jsx-runtime"],
+      "react-dom/server": ["./static/frontend/node_modules/@types/react-dom/server"]
+    }
   },
   "include": ["src/**/*.ts", "shared/**/*.ts", "tests/**/*.ts"],
   "exclude": ["node_modules", "dist", "static"]

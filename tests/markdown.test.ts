@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'vitest';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { MarkdownPreview } from '../static/frontend/src/MarkdownPreview';
 import {
   parseInlineMarkdown,
   parseMarkdownBlocks,
@@ -57,5 +60,43 @@ describe('incident draft Markdown parser', () => {
       { kind: 'text', text: 'Alert <script>alert(1)</script> in ' },
       { kind: 'bold', text: 'auth' },
     ]);
+  });
+});
+
+describe('MarkdownPreview component rendering', () => {
+  it('renders headings, unordered lists, bold, italic, and inline code as safe HTML', () => {
+    const draft = [
+      '# Incident Triage Summary: KAN-1',
+      '- **Summary:** Production outage',
+      '- *Note: Jira changelog is unavailable.*',
+      '',
+      '## Timeline',
+      '- `2026-12-10T01:00:00.000Z` — Status: `Open` -> `In Progress`',
+      '',
+      '### Next Steps',
+      'Confirm root cause manually.',
+    ].join('\n');
+
+    const html = renderToStaticMarkup(createElement(MarkdownPreview, { content: draft }));
+
+    expect(html).toContain('<h4 class="md-h1"><span>Incident Triage Summary: KAN-1</span></h4>');
+    expect(html).toContain('<h5 class="md-h2"><span>Timeline</span></h5>');
+    expect(html).toContain('<h6 class="md-h3"><span>Next Steps</span></h6>');
+    expect(html).toContain('<ul class="md-list">');
+    expect(html).toContain('<li><strong>Summary:</strong><span> Production outage</span></li>');
+    expect(html).toContain('<li><em>Note: Jira changelog is unavailable.</em></li>');
+    expect(html).toContain('<code class="md-code">2026-12-10T01:00:00.000Z</code>');
+    expect(html).toContain('<p class="md-paragraph"><span>Confirm root cause manually.</span></p>');
+  });
+
+  it('escapes HTML-like and script payloads without injecting executable tags', () => {
+    const malicious = '# Alert <img src=x onerror=alert(1)>\n- <script>alert("xss")</script> in **auth**';
+    const html = renderToStaticMarkup(createElement(MarkdownPreview, { content: malicious }));
+
+    expect(html).not.toContain('<script>');
+    expect(html).not.toContain('<img ');
+    expect(html).toContain('&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;');
+    expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;');
+    expect(html).toContain('<strong>auth</strong>');
   });
 });
