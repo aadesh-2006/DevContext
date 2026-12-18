@@ -80,10 +80,14 @@ export function generateProjectInvestigationBrief(
   const reworkedStatuses = new Set<string>();
 
   for (const tr of timeline) {
-    if (tr.fromStatus) {
-      visitedStatuses.add(tr.fromStatus.toLowerCase());
+    const fromLower = tr.fromStatus ? tr.fromStatus.trim().toLowerCase() : null;
+    const targetLower = tr.toStatus.trim().toLowerCase();
+    if (!targetLower || (fromLower && fromLower === targetLower)) {
+      continue;
     }
-    const targetLower = tr.toStatus.toLowerCase();
+    if (fromLower) {
+      visitedStatuses.add(fromLower);
+    }
     if (visitedStatuses.has(targetLower)) {
       reworkedStatuses.add(tr.toStatus);
     }

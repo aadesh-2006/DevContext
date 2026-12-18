@@ -180,6 +180,50 @@ describe('generateProjectInvestigationBrief', () => {
     expect(brief.evidenceCompleteness.changelog).toBe('UNAVAILABLE');
     expect(brief.unavailableCapabilities.length).toBeGreaterThanOrEqual(2);
   });
+
+  it('excludes same-status no-op transitions from rework detection while preserving real rework cycles', () => {
+    const noOpIssue = makeBaseIssue({
+      status: { name: 'To Do', category: 'To Do' },
+      statusTransitions: [
+        {
+          id: 'noop-1',
+          fromStatus: 'To Do',
+          toStatus: 'To Do',
+          changedAt: '2026-12-02T00:00:00.000Z',
+          authorDisplayName: 'Aadesh',
+        },
+      ],
+    });
+    const noOpBrief = generateProjectInvestigationBrief({ issue: noOpIssue, confluencePages: [] });
+    expect(noOpBrief.signals.some((s) => s.kind === 'status_rework')).toBe(false);
+    expect(noOpBrief.investigationStatus).toBe('healthy');
+
+    const realReworkIssue = makeBaseIssue({
+      status: { name: 'To Do', category: 'To Do' },
+      statusTransitions: [
+        {
+          id: 't-1',
+          fromStatus: 'To Do',
+          toStatus: 'In Progress',
+          changedAt: '2026-12-02T00:00:00.000Z',
+          authorDisplayName: 'Aadesh',
+        },
+        {
+          id: 't-2',
+          fromStatus: 'In Progress',
+          toStatus: 'To Do',
+          changedAt: '2026-12-03T00:00:00.000Z',
+          authorDisplayName: 'Aadesh',
+        },
+      ],
+    });
+    const reworkBrief = generateProjectInvestigationBrief({
+      issue: realReworkIssue,
+      confluencePages: [],
+    });
+    const reworkSignal = reworkBrief.signals.find((s) => s.kind === 'status_rework');
+    expect(reworkSignal?.evidence).toEqual(['To Do']);
+  });
 });
 
 describe('investigation & search resolvers', () => {

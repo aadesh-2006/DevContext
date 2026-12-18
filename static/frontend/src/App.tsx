@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { KeyboardEvent } from 'react';
 import { invoke } from '@forge/bridge';
 import type { CrossSystemReferenceKind } from '@shared/types';
+import { MarkdownPreview } from './MarkdownPreview';
 import {
   createPanelController,
   getNextTabId,
@@ -969,7 +970,7 @@ export default function App() {
 
             <div className="sub-section">
               <h4 className="sub-section-title">Post-Incident Triage Draft</h4>
-              <pre className="issue-description">{incidentState.brief.postIncidentDraft}</pre>
+              <MarkdownPreview content={incidentState.brief.postIncidentDraft} />
             </div>
 
             {incidentState.brief.unavailableCapabilities.length > 0 && (
@@ -1034,7 +1035,10 @@ export default function App() {
             </div>
             <div className="status-item">
               <dt>Version</dt>
-              <dd>{healthState.data.appVersion}</dd>
+              <dd>
+                {healthState.data.appVersion}
+                {healthState.data.versionSource === 'package_fallback' ? ' (local package)' : ''}
+              </dd>
             </div>
             <div className="status-item">
               <dt>Checked At</dt>

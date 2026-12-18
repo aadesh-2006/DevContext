@@ -7,6 +7,7 @@ export type HealthStatus = 'ok' | 'degraded' | 'error';
 export interface HealthStatusResponse {
   appName: string;
   appVersion: string;
+  versionSource?: 'forge_runtime' | 'package_fallback';
   status: HealthStatus;
   timestamp: string;
   message: string;
