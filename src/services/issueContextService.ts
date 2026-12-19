@@ -34,6 +34,7 @@ export interface IssueContextServiceDeps {
   changelogRequester?: JiraRequester;
   commentsRequester?: JiraRequester;
   confluenceRequester?: ConfluenceRequester;
+  confluenceEnabled?: boolean;
   retry?: RetryOptions;
   now?: () => Date;
 }
@@ -118,7 +119,11 @@ export async function getIssueContextForInvocation(
 
     const normalized = normalizeJiraIssue(rawIssue, remoteLinks, changelogResult, commentsResult);
 
-    const shouldFetchConfluence = !deps.requester || Boolean(deps.confluenceRequester);
+    const shouldFetchConfluence =
+      deps.confluenceEnabled === true ||
+      (deps.confluenceEnabled !== false && Boolean(deps.confluenceRequester));
+    const reportConfluenceDisabled =
+      deps.confluenceEnabled === false || (!deps.requester && !deps.confluenceRequester);
     const confluenceRefs = normalized.references
       .filter((ref) => ref.kind === 'confluence_page' && /^confluence:\d+$/.test(ref.identifier))
       .slice(0, MAX_CONFLUENCE_PAGES);
@@ -162,7 +167,18 @@ export async function getIssueContextForInvocation(
             }
           })
         )
-      : [];
+      : reportConfluenceDisabled
+        ? confluenceRefs.map((ref): ConfluencePageResult => ({
+            ok: false,
+            pageId: ref.identifier.replace('confluence:', ''),
+            url: ref.url,
+            error: {
+              code: 'FORBIDDEN',
+              retryable: false,
+              message: 'Confluence access is not enabled for this Jira-only installation.',
+            },
+          }))
+        : [];
 
     const retrievedAt = (deps.now ? deps.now() : new Date()).toISOString();
 

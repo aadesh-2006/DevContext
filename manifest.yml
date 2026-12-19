@@ -24,4 +24,3 @@ app:
 permissions:
   scopes:
     - read:jira-work
-    - read:page:confluence

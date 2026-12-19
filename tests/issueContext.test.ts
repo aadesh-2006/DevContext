@@ -422,4 +422,56 @@ describe('handleGetIssueContext', () => {
       ]);
     }
   });
+
+  it('skips Confluence fetches and preserves Jira context when Confluence is disabled for Jira-only installs', async () => {
+    const requester = vi.fn().mockResolvedValue(
+      makeJsonResponse(200, {
+        id: '10022',
+        key: 'DEV-22',
+        fields: {
+          summary: 'Jira-only installation',
+          description: {
+            type: 'doc',
+            content: [
+              {
+                type: 'paragraph',
+                content: [
+                  {
+                    type: 'text',
+                    text: 'See https://acme.atlassian.net/wiki/spaces/ENG/pages/301',
+                  },
+                ],
+              },
+            ],
+          },
+          status: { name: 'To Do' },
+          issuetype: { name: 'Task' },
+        },
+      })
+    );
+    const confluenceRequester = vi.fn();
+
+    const result = await handleGetIssueContext(
+      { context: { extension: { issue: { key: 'DEV-22' } } } },
+      { requester, confluenceRequester, confluenceEnabled: false }
+    );
+
+    expect(confluenceRequester).not.toHaveBeenCalled();
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.issue.key).toBe('DEV-22');
+      expect(result.confluencePages).toEqual([
+        {
+          ok: false,
+          pageId: '301',
+          url: 'https://acme.atlassian.net/wiki/spaces/ENG/pages/301',
+          error: {
+            code: 'FORBIDDEN',
+            retryable: false,
+            message: 'Confluence access is not enabled for this Jira-only installation.',
+          },
+        },
+      ]);
+    }
+  });
 });
